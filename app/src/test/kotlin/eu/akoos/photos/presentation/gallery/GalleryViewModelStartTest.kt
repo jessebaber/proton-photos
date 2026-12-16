@@ -34,7 +34,7 @@ import eu.akoos.photos.data.transfer.TransferCenter
 import eu.akoos.photos.domain.entity.GalleryItem
 import eu.akoos.photos.domain.entity.LocalMediaItem
 import eu.akoos.photos.domain.usecase.GetGalleryItemsUseCase
-import eu.akoos.photos.domain.usecase.QuickStartList
+import eu.akoos.photos.data.usecase.QuickStartList
 import eu.akoos.photos.domain.usecase.UploadPendingUseCase
 import eu.akoos.photos.domain.usecase.UploadProgress
 import eu.akoos.photos.presentation.common.UndoAction

@@ -22,6 +22,12 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.DisplayPairRepairImpl
+import eu.akoos.photos.data.usecase.PAIR_REPAIR_MAX_BYTES
+import eu.akoos.photos.data.usecase.PAIR_REPAIR_MAX_FILES
+import eu.akoos.photos.data.usecase.PairRepairMisses
+
+import eu.akoos.photos.data.usecase.GetGalleryItemsUseCaseImpl
 import eu.akoos.photos.data.db.dao.PhotoListingDao
 import eu.akoos.photos.data.db.dao.SyncStateLite
 import eu.akoos.photos.data.db.entity.LinkIdName
@@ -136,15 +142,15 @@ class DisplayPairRepairTest {
             }
         }
 
-        val repair = DisplayPairRepair(null, null, localRepo, cloudRepo, syncRepo, snapshot, listing, misses)
+        val repair = DisplayPairRepairImpl(null, null, localRepo, cloudRepo, syncRepo, snapshot, listing, misses)
 
         fun run(): Int = runBlocking { repair.run(user) }
     }
 
-    private fun merger(): GetGalleryItemsUseCase {
+    private fun merger(): GetGalleryItemsUseCaseImpl {
         val cloudRepo = mockk<DrivePhotoRepository>()
         every { cloudRepo.cloudContentHash(any()) } answers { "hmac-${firstArg<String>()}" }
-        return GetGalleryItemsUseCase(
+        return GetGalleryItemsUseCaseImpl(
             mockk<LocalMediaRepository>(),
             cloudRepo,
             mockk<SyncStateSnapshot>(),

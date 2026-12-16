@@ -20,7 +20,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package eu.akoos.photos.domain.usecase
+package eu.akoos.photos.data.usecase
 
 import android.content.Context
 import android.util.Log
@@ -36,6 +36,9 @@ import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.LocalMediaRepository
 import eu.akoos.photos.domain.repository.SyncStateRepository
+import eu.akoos.photos.domain.usecase.DisplayPairRepair
+import eu.akoos.photos.domain.usecase.linkShowsAsOne
+import eu.akoos.photos.domain.usecase.nameLinkDisproved
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -52,36 +55,10 @@ internal const val PAIR_REPAIR_MAX_FILES = 400
 /** Bytes one run reads at most; the first file is read whatever its size. */
 internal const val PAIR_REPAIR_MAX_BYTES = 1024L * 1024 * 1024
 
-/** How long one run, periodic or one-off, spends linking device files to their Drive photos at most. */
-internal const val PAIR_REPAIR_TIME_LIMIT_MS: Long = 2L * 60 * 1000
 
 /** Names, or Drive photos, one listing lookup carries, under SQLite's bind-variable limit. */
 private const val PAIR_REPAIR_NAME_CHUNK = 500
 
-/** Device files a run found not to hold their same-named Drive photo, so no later run reads them again. */
-internal interface PairRepairMisses {
-    /** What [uri] was last weighed as, see [PairRepairCandidate.fingerprint], or null. */
-    fun fingerprintOf(uri: String): String?
-    fun record(uri: String, fingerprint: String)
-    /** Forgets every uri not in [uris]: files gone from the device. */
-    fun keepOnly(uris: Set<String>)
-}
-
-/** [PairRepairMisses] in the app's private preferences. */
-class PrefsPairRepairMisses @Inject constructor(@ApplicationContext context: Context) : PairRepairMisses {
-    private val prefs = context.getSharedPreferences("display_pair_repair_misses", Context.MODE_PRIVATE)
-
-    override fun fingerprintOf(uri: String): String? = prefs.getString(uri, null)
-
-    override fun record(uri: String, fingerprint: String) {
-        prefs.edit().putString(uri, fingerprint).apply()
-    }
-
-    override fun keepOnly(uris: Set<String>) {
-        val gone = prefs.all.keys.filter { it !in uris }
-        if (gone.isNotEmpty()) prefs.edit().apply { gone.forEach { remove(it) } }.apply()
-    }
-}
 
 /**
  * A device file and the Drive photo it may hold, before the bytes are read: the one Drive photo of its
@@ -129,7 +106,7 @@ internal data class PairRepairCandidate(
  * [nameLinkDisproved]), so the file is backed up as a photo of its own.
  */
 @Singleton
-class DisplayPairRepair internal constructor(
+class DisplayPairRepairImpl internal constructor(
     private val context: Context?,
     private val accountManager: AccountManager?,
     private val localRepo: LocalMediaRepository,
@@ -138,7 +115,7 @@ class DisplayPairRepair internal constructor(
     private val syncStateSnapshot: SyncStateSnapshot,
     private val photoListingDao: PhotoListingDao,
     private val misses: PairRepairMisses,
-) {
+) : DisplayPairRepair {
     @Inject constructor(
         @ApplicationContext context: Context,
         accountManager: AccountManager,
@@ -158,7 +135,7 @@ class DisplayPairRepair internal constructor(
      * no account, no complete listing, or no device list yet (the first device scan of an install has
      * not been written).
      */
-    suspend fun runForPrimaryUser(): Int? {
+    override suspend fun runForPrimaryUser(): Int? {
         val userId = accountManager?.getPrimaryUserId()?.first() ?: return null
         if (!listingComplete(userId)) return null
         return runWhenReady(userId)

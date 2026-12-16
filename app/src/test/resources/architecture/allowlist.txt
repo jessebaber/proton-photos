@@ -50,11 +50,6 @@ data-presentation eu/akoos/photos/data/semantic/SemanticIndexingScheduler.kt
 data-presentation eu/akoos/photos/data/semantic/SemanticTextModelProvisioner.kt
 
 # stream: feat/extract-sync
-domain-location eu/akoos/photos/domain/usecase/DrivePairLookup.kt
-domain-location eu/akoos/photos/domain/usecase/GetGalleryItemsUseCase.kt
-domain-location eu/akoos/photos/domain/usecase/ReconcileSyncStateUseCase.kt
-domain-location eu/akoos/photos/domain/usecase/DisplayPairRepair.kt
-domain-location eu/akoos/photos/domain/usecase/LinkDisplay.kt
 
 # stream: feat/presentation-facades
 

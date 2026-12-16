@@ -20,7 +20,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package eu.akoos.photos.domain.usecase
+package eu.akoos.photos.data.usecase
 
 import android.content.Context
 import android.util.Log
@@ -56,6 +56,21 @@ import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.LocalMediaRepository
 import eu.akoos.photos.domain.repository.SyncStateRepository
+import eu.akoos.photos.domain.usecase.ReconcileSyncStateUseCase
+import eu.akoos.photos.domain.usecase.pruneUnchangedChecks
+import eu.akoos.photos.domain.usecase.StaleUploadClaims
+import eu.akoos.photos.domain.usecase.UploadFormatNaming
+import eu.akoos.photos.domain.usecase.replaceableChangedCopy
+import eu.akoos.photos.domain.usecase.editorCopyVerdict
+import eu.akoos.photos.domain.usecase.EDITOR_SHORT_COPIES_SINCE_MS
+import eu.akoos.photos.domain.usecase.maybeShortEditorCopy
+import eu.akoos.photos.domain.usecase.EditorCopyVerdict
+import eu.akoos.photos.domain.usecase.driveCopyShortOf
+import eu.akoos.photos.domain.usecase.hashStandsForDeviceBytes
+import eu.akoos.photos.domain.usecase.recordShortAndRequeue
+import eu.akoos.photos.domain.usecase.requeueChangedDeviceCopy
+import eu.akoos.photos.domain.usecase.nameLinkDisproved
+import eu.akoos.photos.domain.usecase.linkShowsAsOne
 import eu.akoos.photos.util.BackgroundJob
 import eu.akoos.photos.util.BackgroundWorkDiagnostics
 import eu.akoos.photos.util.PerfDiagnostics
@@ -90,14 +105,6 @@ internal const val DEVICE_CHANGE_HASH_BYTES_PER_PASS = 1L shl 30
 /** How much later than its backup a file's modified time must be to read as changed at the same size. */
 internal const val DEVICE_CHANGE_MODIFIED_SLACK_MS = 2_000L
 
-/** Most same-size checks kept between passes; past it they are all dropped and later passes hash again. */
-internal const val UNCHANGED_CHECKS_MAX = 20_000
-
-/** Drops the same-size checks of files not in [presentUris] (null when the scan did not see the whole device), and all of them past [max]. */
-internal fun pruneUnchangedChecks(checks: MutableMap<String, String>, presentUris: Set<String>?, max: Int = UNCHANGED_CHECKS_MAX) {
-    if (presentUris != null) checks.keys.retainAll(presentUris)
-    if (checks.size > max) checks.clear()
-}
 
 /**
  * Pairs the device's photos with their cloud copies and records the outcome in sync_state.
@@ -108,7 +115,7 @@ internal fun pruneUnchangedChecks(checks: MutableMap<String, String>, presentUri
  * began after it asked has finished.
  */
 @Singleton
-class ReconcileSyncStateUseCase @Inject constructor(
+class ReconcileSyncStateUseCaseImpl @Inject constructor(
     private val localRepo: LocalMediaRepository,
     private val cloudRepo: DrivePhotoRepository,
     private val syncStateRepo: SyncStateRepository,
@@ -121,7 +128,7 @@ class ReconcileSyncStateUseCase @Inject constructor(
     private val changedCopies: ChangedCopyReplaceStore? = null,
     private val ownWrites: OwnWriteJournal? = null,
     private val unchangedChecks: UnchangedCheckStore? = null,
-) {
+) : ReconcileSyncStateUseCase {
     private val gates = ConcurrentHashMap<String, SharedRunGate<Int>>()
 
     /** `size:modified` of each file the same-size check hashed and found unchanged, so it is read once per change. */
@@ -139,7 +146,7 @@ class ReconcileSyncStateUseCase @Inject constructor(
 
     /** Emits a running mark at once, then the finished totals of a pass that began after this call.
      *  Throws what that pass threw. */
-    suspend operator fun invoke(userId: UserId): Flow<SyncProgress> = flow {
+    override suspend operator fun invoke(userId: UserId): Flow<SyncProgress> = flow {
         emit(SyncProgress(total = 0, done = 0, running = true))
         val gate = gates.computeIfAbsent(userId.id) {
             SharedRunGate(appScope, passTurns) { reconcile(userId) }

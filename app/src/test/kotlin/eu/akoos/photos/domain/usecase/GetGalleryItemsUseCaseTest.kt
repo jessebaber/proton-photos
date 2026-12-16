@@ -22,6 +22,12 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.domain.usecase.withLiveNewest
+
+import eu.akoos.photos.data.usecase.GetGalleryItemsUseCaseImpl
+import eu.akoos.photos.data.usecase.quickStartHead
+import eu.akoos.photos.data.usecase.QuickStartList
+
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -60,14 +66,14 @@ import org.junit.Test
 
 class GetGalleryItemsUseCaseTest {
 
-    private lateinit var useCase: GetGalleryItemsUseCase
+    private lateinit var useCase: GetGalleryItemsUseCaseImpl
 
     @Before
     fun setUp() {
         // merge() is pure (it never touches the repos or scope for the inputs used here), so plain
         // mocks and a throwaway scope suffice. The tests call merge() directly rather than the flow
         // pipeline, which runs on Dispatchers.Default + sample() and cannot be driven by virtual time.
-        useCase = GetGalleryItemsUseCase(
+        useCase = GetGalleryItemsUseCaseImpl(
             mockk<LocalMediaRepository>(),
             mockk<DrivePhotoRepository>(),
             mockk<SyncStateSnapshot>(),
@@ -305,7 +311,7 @@ class GetGalleryItemsUseCaseTest {
     fun `a row whose recorded hash is the Drive photo's pairs it whatever the names`() {
         val cloudRepo = mockk<DrivePhotoRepository>()
         every { cloudRepo.cloudContentHash(any()) } answers { "hmac-${firstArg<String>()}" }
-        val merger = GetGalleryItemsUseCase(
+        val merger = GetGalleryItemsUseCaseImpl(
             mockk<LocalMediaRepository>(), cloudRepo, mockk<SyncStateSnapshot>(),
             CoroutineScope(Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> }),
         )
@@ -552,11 +558,11 @@ class GetGalleryItemsUseCaseTest {
     @Test
     fun `isInHiddenAlbum matches cloud and synced items but never local-only`() {
         val hidden = setOf("h1")
-        assertTrue(useCase.isInHiddenAlbum(GalleryItem.CloudOnly(cloudPhoto("h1")), hidden))
-        assertTrue(useCase.isInHiddenAlbum(GalleryItem.Synced(cloudPhoto("h1"), localItem("uri://x")), hidden))
-        assertFalse(useCase.isInHiddenAlbum(GalleryItem.CloudOnly(cloudPhoto("other")), hidden))
-        assertFalse(useCase.isInHiddenAlbum(GalleryItem.LocalOnly(localItem("uri://y")), hidden))
-        assertFalse("an empty hidden set hides nothing", useCase.isInHiddenAlbum(GalleryItem.CloudOnly(cloudPhoto("h1")), emptySet()))
+        assertTrue(isInHiddenAlbum(GalleryItem.CloudOnly(cloudPhoto("h1")), hidden))
+        assertTrue(isInHiddenAlbum(GalleryItem.Synced(cloudPhoto("h1"), localItem("uri://x")), hidden))
+        assertFalse(isInHiddenAlbum(GalleryItem.CloudOnly(cloudPhoto("other")), hidden))
+        assertFalse(isInHiddenAlbum(GalleryItem.LocalOnly(localItem("uri://y")), hidden))
+        assertFalse("an empty hidden set hides nothing", isInHiddenAlbum(GalleryItem.CloudOnly(cloudPhoto("h1")), emptySet()))
     }
 
     // ─── session-free local-only feed ─────────────────────────────────────────
@@ -571,7 +577,7 @@ class GetGalleryItemsUseCaseTest {
         every { localRepo.observeLocalMedia() } returns flowOf(local)
         val cloudRepo = mockk<DrivePhotoRepository>()
         val syncSnapshot = mockk<SyncStateSnapshot>()
-        val localOnlyUseCase = GetGalleryItemsUseCase(
+        val localOnlyUseCase = GetGalleryItemsUseCaseImpl(
             localRepo,
             cloudRepo,
             syncSnapshot,
@@ -598,11 +604,11 @@ class GetGalleryItemsUseCaseTest {
     private fun quickStartUseCase(
         lastKnown: List<LocalMediaItem>? = null,
         newest: suspend () -> List<LocalMediaItem>,
-    ): GetGalleryItemsUseCase {
+    ): GetGalleryItemsUseCaseImpl {
         val localRepo = mockk<LocalMediaRepository>()
         coEvery { localRepo.newestMedia(any()) } coAnswers { newest() }
         coEvery { localRepo.lastKnownMedia() } returns lastKnown
-        return GetGalleryItemsUseCase(
+        return GetGalleryItemsUseCaseImpl(
             localRepo,
             mockk<DrivePhotoRepository>(),
             mockk<SyncStateSnapshot>(),
@@ -721,7 +727,7 @@ class GetGalleryItemsUseCaseTest {
         every { cloudRepo.observeHiddenAlbumMemberLinkIds() } returns flowOf(emptySet())
         val syncSnapshot = mockk<SyncStateSnapshot>()
         every { syncSnapshot.observe(user) } returns flowOf(SyncStateSnapshot.Rows(emptyList()))
-        val useCase = GetGalleryItemsUseCase(
+        val useCase = GetGalleryItemsUseCaseImpl(
             localRepo, cloudRepo, syncSnapshot,
             CoroutineScope(Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> }),
         )
@@ -764,7 +770,7 @@ class GetGalleryItemsUseCaseTest {
             SyncStateLite("file:///vault/a.jpg", "c-vaulted", "", SyncStatus.HIDDEN, queued = false),
         )
         coEvery { syncSnapshot.rowsByCloudIds(user, any()) } returns emptyList()
-        val useCase = GetGalleryItemsUseCase(
+        val useCase = GetGalleryItemsUseCaseImpl(
             localRepo, cloudRepo, syncSnapshot,
             CoroutineScope(Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> }),
         )
@@ -871,7 +877,7 @@ class GetGalleryItemsUseCaseTest {
         assertEquals(listOf<GalleryItem>(GalleryItem.LocalOnly(memory)), head.onThisDay)
     }
 
-    private fun slowHeadUseCase(user: UserId, kept: List<LocalMediaItem>, rowsDelayMs: Long): GetGalleryItemsUseCase {
+    private fun slowHeadUseCase(user: UserId, kept: List<LocalMediaItem>, rowsDelayMs: Long): GetGalleryItemsUseCaseImpl {
         val localRepo = mockk<LocalMediaRepository>()
         coEvery { localRepo.lastKnownMedia() } returns kept
         coEvery { localRepo.newestMedia(any()) } returns emptyList()
@@ -888,7 +894,7 @@ class GetGalleryItemsUseCaseTest {
         }
         coEvery { syncSnapshot.hiddenRows(user) } returns emptyList()
         coEvery { syncSnapshot.rowsByCloudIds(user, any()) } returns emptyList()
-        return GetGalleryItemsUseCase(
+        return GetGalleryItemsUseCaseImpl(
             localRepo, cloudRepo, syncSnapshot,
             CoroutineScope(Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> }),
         )
@@ -959,7 +965,7 @@ class GetGalleryItemsUseCaseTest {
         }
         coEvery { syncSnapshot.hiddenRows(user) } returns emptyList()
         coEvery { syncSnapshot.rowsByCloudIds(user, any()) } returns emptyList()
-        val watched = GetGalleryItemsUseCase(
+        val watched = GetGalleryItemsUseCaseImpl(
             localRepo, cloudRepo, syncSnapshot,
             CoroutineScope(Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> }),
         )
@@ -980,7 +986,7 @@ class GetGalleryItemsUseCaseTest {
             delay(5_000)
             emptyList()
         }
-        val useCase = GetGalleryItemsUseCase(localRepo, mockk(), mockk(), backgroundScope)
+        val useCase = GetGalleryItemsUseCaseImpl(localRepo, mockk(), mockk(), backgroundScope)
         var scanStartMs = -1L
         val full = flow {
             scanStartMs = currentTime
@@ -1000,7 +1006,7 @@ class GetGalleryItemsUseCaseTest {
             null
         }
         coEvery { localRepo.newestMedia(any()) } returns emptyList()
-        val useCase = GetGalleryItemsUseCase(localRepo, mockk(), mockk(), backgroundScope)
+        val useCase = GetGalleryItemsUseCaseImpl(localRepo, mockk(), mockk(), backgroundScope)
         var scanStartMs = -1L
         val full = flow {
             scanStartMs = currentTime
@@ -1116,10 +1122,10 @@ class GetGalleryItemsUseCaseTest {
     private val fixtureAlbumHidden = setOf("c-album-hidden", "c-album-hidden-pair")
 
     /** A use case whose Drive stand-in answers the content-hash conversion, which the hash path needs. */
-    private fun hashingUseCase(): GetGalleryItemsUseCase {
+    private fun hashingUseCase(): GetGalleryItemsUseCaseImpl {
         val cloudRepo = mockk<DrivePhotoRepository>()
         every { cloudRepo.cloudContentHash(any()) } answers { "hmac-${firstArg<String>()}" }
-        return GetGalleryItemsUseCase(
+        return GetGalleryItemsUseCaseImpl(
             mockk<LocalMediaRepository>(),
             cloudRepo,
             mockk<SyncStateSnapshot>(),

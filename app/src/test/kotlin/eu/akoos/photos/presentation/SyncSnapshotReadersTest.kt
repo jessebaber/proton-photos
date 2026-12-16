@@ -22,6 +22,7 @@
 
 package eu.akoos.photos.presentation
 
+import eu.akoos.photos.data.usecase.GetGalleryItemsUseCaseImpl
 import eu.akoos.photos.data.db.dao.SyncStateLite
 import eu.akoos.photos.data.repository.SyncStateSnapshot
 import eu.akoos.photos.domain.entity.CloudPhoto
@@ -197,7 +198,7 @@ class SyncSnapshotReadersTest {
             local = listOf(local("uri://a", "A.jpg", SECOND), local("uri://b", "B.jpg", SECOND + 1_000L)),
             cloud = listOf(cloud("c-a", "A.jpg", SECOND), cloud("c-b", "B.jpg", SECOND)),
         )
-        val merged = GetGalleryItemsUseCase(mockk(), mockk(relaxed = true), mockk(), mockk())
+        val merged = GetGalleryItemsUseCaseImpl(mockk(), mockk(relaxed = true), mockk(), mockk())
             .merge(sides.local, sides.cloud, rows)
 
         // The merge pairs A and shows B as two items; every lookup says the same.

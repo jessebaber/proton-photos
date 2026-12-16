@@ -20,7 +20,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package eu.akoos.photos.domain.usecase
+package eu.akoos.photos.data.usecase
 
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
@@ -65,6 +65,11 @@ import eu.akoos.photos.domain.entity.SyncState
 import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.LocalMediaRepository
+import eu.akoos.photos.domain.usecase.GetGalleryItemsUseCase
+import eu.akoos.photos.domain.usecase.LinkSides
+import eu.akoos.photos.domain.usecase.isInHiddenAlbum
+import eu.akoos.photos.domain.usecase.linkShowsAsOne
+import eu.akoos.photos.domain.usecase.withLiveNewest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -95,13 +100,13 @@ private fun perfMark(phase: String, items: Int) {
 }
 
 @Singleton
-class GetGalleryItemsUseCase @Inject constructor(
+class GetGalleryItemsUseCaseImpl @Inject constructor(
     private val localRepo: LocalMediaRepository,
     private val cloudRepo: DrivePhotoRepository,
     private val syncStateSnapshot: SyncStateSnapshot,
     @AppScope private val appScope: CoroutineScope,
     private val readHold: StartupReadHold,
-) {
+) : GetGalleryItemsUseCase {
     internal constructor(
         localRepo: LocalMediaRepository,
         cloudRepo: DrivePhotoRepository,
@@ -116,7 +121,7 @@ class GetGalleryItemsUseCase @Inject constructor(
     private val firstMergeMarked = AtomicBoolean(false)
 
     @OptIn(FlowPreview::class)
-    fun invoke(userId: UserId): Flow<List<GalleryItem>> =
+    override fun invoke(userId: UserId): Flow<List<GalleryItem>> =
         cache.getOrPut(userId) {
             combine(
                 // distinctUntilChanged on each source BEFORE the merge: the cold listing's stub
@@ -172,7 +177,7 @@ class GetGalleryItemsUseCase @Inject constructor(
         }
 
     /** [full] preceded, until it emits, by [quickStartHead] and the kept list: for showing, never for acting on absence. */
-    fun withQuickStart(userId: UserId?, full: Flow<List<GalleryItem>>): Flow<List<GalleryItem>> = channelFlow {
+    override fun withQuickStart(userId: UserId?, full: Flow<List<GalleryItem>>): Flow<List<GalleryItem>> = channelFlow {
         val order = Mutex()
         var fullSeen = false
         // Checked and sent under one lock with the full feed's own, so no first list can land after it.
@@ -320,7 +325,7 @@ class GetGalleryItemsUseCase @Inject constructor(
      * link stands at once and a screen's flow carries on with proven links alone.
      */
     @OptIn(FlowPreview::class)
-    fun linkSides(userId: UserId): Flow<LinkSides> =
+    override fun linkSides(userId: UserId): Flow<LinkSides> =
         combine(
             localRepo.observeLocalMedia().distinctUntilChanged(),
             cloudRepo.observeCloudPhotos(userId).distinctUntilChanged(),
@@ -340,7 +345,7 @@ class GetGalleryItemsUseCase @Inject constructor(
      *  album-hide filter never removes a local-only item (those carry no cloud linkId), so the hidden
      *  member source is not consulted here. Reads and writes no per-user cache and mints no UserId:
      *  a structural null-session branch. */
-    fun invokeLocalOnly(): Flow<List<GalleryItem>> = localOnlyFeed
+    override fun invokeLocalOnly(): Flow<List<GalleryItem>> = localOnlyFeed
 
     /**
      * [invokeLocalOnly]'s one merge, shared by every guest surface (timeline, search, map, people)
@@ -525,26 +530,8 @@ class GetGalleryItemsUseCase @Inject constructor(
         return order.map { visible[it] }
     }
 
-    /** A gallery item belongs to a hidden album when its cloud copy's linkId is a hidden-album
-     *  member. A LocalOnly item has no cloud linkId, so an album hide never removes a device-only
-     *  photo (those use the separate hidden vault). */
-    internal fun isInHiddenAlbum(item: GalleryItem, hiddenLinkIds: Set<String>): Boolean {
-        if (hiddenLinkIds.isEmpty()) return false
-        val linkId = when (item) {
-            is GalleryItem.Synced -> item.cloud.linkId
-            is GalleryItem.CloudOnly -> item.cloud.linkId
-            is GalleryItem.LocalOnly -> null
-        }
-        return linkId != null && linkId in hiddenLinkIds
-    }
 }
 
-/** [kept] with [live] laid over it: a uri in both is taken from [live], which is read now. */
-internal fun withLiveNewest(kept: List<LocalMediaItem>, live: List<LocalMediaItem>): List<LocalMediaItem> {
-    if (live.isEmpty()) return kept
-    val liveUris = live.mapTo(HashSet(live.size * 2)) { it.uri }
-    return live + kept.filter { it.uri !in liveUris }
-}
 
 /** The date of the [size]th newest of [local], or null when [local] holds no more than [size]. */
 internal fun quickStartCutoff(local: List<LocalMediaItem>, size: Int): Long? {

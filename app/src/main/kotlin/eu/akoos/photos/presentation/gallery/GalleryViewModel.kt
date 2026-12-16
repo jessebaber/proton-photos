@@ -111,7 +111,7 @@ import eu.akoos.photos.presentation.common.awaitUnlessStopped
 import eu.akoos.photos.domain.entity.LinkBasis
 import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.usecase.GetGalleryItemsUseCase
-import eu.akoos.photos.domain.usecase.QuickStartList
+import eu.akoos.photos.data.usecase.QuickStartList
 import eu.akoos.photos.domain.usecase.InvalidateStrippedLocationsUseCase
 import eu.akoos.photos.domain.usecase.MIN_FACES_TO_SHOW_PERSON
 import eu.akoos.photos.domain.usecase.MoveToFolderUseCase
@@ -119,7 +119,7 @@ import eu.akoos.photos.domain.usecase.PendingMove
 import eu.akoos.photos.domain.usecase.ReconcileSyncStateUseCase
 import eu.akoos.photos.domain.usecase.UploadPendingUseCase
 import eu.akoos.photos.domain.usecase.LinkSides
-import eu.akoos.photos.domain.usecase.syncedRowsShownAsOne
+import eu.akoos.photos.data.usecase.syncedRowsShownAsOne
 import eu.akoos.photos.domain.usecase.ForceUploadLocalUrisUseCase
 import eu.akoos.photos.util.ExifHelper
 import eu.akoos.photos.util.StripResult

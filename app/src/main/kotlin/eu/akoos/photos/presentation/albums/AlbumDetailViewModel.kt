@@ -93,7 +93,7 @@ import eu.akoos.photos.domain.entity.ShareMember
 import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.usecase.LinkSides
-import eu.akoos.photos.domain.usecase.syncedRowsShownAsOne
+import eu.akoos.photos.data.usecase.syncedRowsShownAsOne
 import eu.akoos.photos.util.friendlyNetworkError
 import eu.akoos.photos.util.retryOnDbTear
 import eu.akoos.photos.util.stripForShareOrOriginal
