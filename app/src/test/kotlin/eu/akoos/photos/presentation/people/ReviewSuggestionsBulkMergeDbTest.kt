@@ -30,6 +30,7 @@ import eu.akoos.photos.data.db.AppDatabase
 import eu.akoos.photos.data.face.FaceEditCounter
 import eu.akoos.photos.data.db.entity.FaceEntity
 import eu.akoos.photos.data.db.entity.PersonEntity
+import eu.akoos.photos.data.usecase.HidePersonUseCaseImpl
 import eu.akoos.photos.domain.usecase.HidePersonUseCase
 import eu.akoos.photos.domain.usecase.HiddenPersonToken
 import eu.akoos.photos.presentation.common.UndoAction
@@ -101,7 +102,7 @@ class ReviewSuggestionsBulkMergeDbTest {
             personManualPhotoDao = db.personManualPhotoDao(),
             notPersonDao = db.notPersonDao(),
             ignorePeople = mockk(relaxed = true),
-            hidePersonUseCase = HidePersonUseCase(db.faceDao(), db.personDao(), db, FaceEditCounter()),
+            hidePersonUseCase = HidePersonUseCaseImpl(db.faceDao(), db.personDao(), db, FaceEditCounter()),
             undoController = undoController,
             faceEdits = FaceEditCounter(),
         )

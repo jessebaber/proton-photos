@@ -31,6 +31,7 @@ import eu.akoos.photos.data.db.entity.FaceEntity
 import eu.akoos.photos.data.db.entity.PersonEntity
 import eu.akoos.photos.data.face.FaceEditCounter
 import eu.akoos.photos.data.face.FaceIndexingScheduler
+import eu.akoos.photos.data.usecase.HidePersonUseCaseImpl
 import eu.akoos.photos.domain.usecase.HidePersonUseCase
 import eu.akoos.photos.domain.usecase.HiddenPersonToken
 import eu.akoos.photos.presentation.common.UndoAction
@@ -110,7 +111,7 @@ class PersonHideDbTest {
             assignPersonName = mockk(relaxed = true),
             faceIndexingScheduler = mockk<FaceIndexingScheduler>(relaxed = true),
             ignorePeople = mockk(relaxed = true),
-            hidePersonUseCase = HidePersonUseCase(db.faceDao(), db.personDao(), db, edits),
+            hidePersonUseCase = HidePersonUseCaseImpl(db.faceDao(), db.personDao(), db, edits),
             undoController = undoController,
             renamePerson = mockk(relaxed = true),
             assignFacesToPerson = mockk(relaxed = true),

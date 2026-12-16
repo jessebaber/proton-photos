@@ -25,6 +25,9 @@ package eu.akoos.photos.presentation.search
 import eu.akoos.photos.data.label.LabelKeyReconciler
 import eu.akoos.photos.domain.entity.GalleryItem
 import eu.akoos.photos.domain.usecase.CategorizeItem
+import eu.akoos.photos.domain.usecase.foldSearchText
+import eu.akoos.photos.domain.usecase.foldedPhotoText as domainFoldedPhotoText
+import eu.akoos.photos.domain.usecase.searchTextPhrase
 import eu.akoos.photos.presentation.gallery.ContentFilter
 import eu.akoos.photos.presentation.gallery.GalleryFilter
 import eu.akoos.photos.presentation.gallery.LabelFilter
@@ -64,21 +67,15 @@ internal object SearchFilter {
      *  ("josé"). NFD decomposes each accented letter into base + combining mark, then the
      *  `\p{Mn}` (Mark, nonspacing) class removes the marks, leaving the bare letter. The Turkish
      *  dotless "ı" has no decomposition, so it is mapped to "i" by hand ("kizilay" finds "Kızılay"). */
-    fun fold(text: String): String {
-        // Plain ASCII has no marks to strip and no dotless i, so lower-casing alone gives the same text.
-        if (text.all { it < '\u0080' }) return text.lowercase()
-        return Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-            .replace(MARK_REGEX, "")
-            .replace('\u0131', 'i')
-    }
+    fun fold(text: String): String = foldSearchText(text)
 
     /** [text] with every run of whitespace made one space and none at either end: the shape the text read
      *  off a photo is stored in, and the shape a quoted term is compared to it in. */
-    fun textPhrase(text: String): String = text.trim().replace(SPACES, " ")
+    fun textPhrase(text: String): String = searchTextPhrase(text)
 
     /** [lines] of text read off a photo, in reading order, as stored for quoted terms: folded and joined
      *  by single spaces, so a phrase that wraps onto the next line still matches. */
-    fun foldedPhotoText(lines: List<String>): String = textPhrase(fold(lines.joinToString(" ")))
+    fun foldedPhotoText(lines: List<String>): String = domainFoldedPhotoText(lines)
 
     /** [q] without its last [count] words, the rest joined by single spaces (a quoted span kept as
      *  typed): what a picked suggestion leaves of the text that spelled it. */

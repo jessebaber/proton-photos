@@ -22,6 +22,15 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.AssignFacesToPersonUseCaseImpl
+import eu.akoos.photos.data.usecase.AssignPersonNameUseCaseImpl
+import eu.akoos.photos.data.usecase.ClusterFacesUseCase
+import eu.akoos.photos.data.usecase.HideSimilarFacesUseCase
+import eu.akoos.photos.data.usecase.IgnorePeopleUseCaseImpl
+import eu.akoos.photos.data.usecase.NotThisPersonUseCaseImpl
+import eu.akoos.photos.data.usecase.RenamePersonUseCaseImpl
+import eu.akoos.photos.data.usecase.keepHandAddedPeople
+
 import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
@@ -84,7 +93,7 @@ class HandAddedPeopleDbTest {
     @After
     fun tearDown() = db.close()
 
-    private fun assign() = AssignFacesToPersonUseCase(
+    private fun assign() = AssignFacesToPersonUseCaseImpl(
         db.faceDao(), db.personDao(), db.personManualPhotoDao(), db.personCoverDao(),
         db.notPersonDao(), db.clusterSummaryDao(), scheduler, db,
     )
@@ -94,22 +103,22 @@ class HandAddedPeopleDbTest {
         db.personCoverDao(), db.clusterSummaryDao(), db,
     )
 
-    private fun notThisPerson() = NotThisPersonUseCase(
+    private fun notThisPerson() = NotThisPersonUseCaseImpl(
         accounts, db.faceDao(), db.personDao(), db.personManualPhotoDao(), db.notPersonDao(), db.personCoverDao(),
         db.faceCurationTimeDao(), db.clusterSummaryDao(), scheduler, db, FaceEditCounter(),
     )
 
-    private fun fold() = AssignPersonNameUseCase(
+    private fun fold() = AssignPersonNameUseCaseImpl(
         db.faceDao(), db.personDao(), db.personManualPhotoDao(), db.notPersonDao(),
         db.personCoverDao(), db.clusterSummaryDao(), db,
     )
 
-    private fun ignore() = IgnorePeopleUseCase(
+    private fun ignore() = IgnorePeopleUseCaseImpl(
         db.faceDao(), db.personDao(), db.clusterSummaryDao(), db,
         HideSimilarFacesUseCase(db.faceDao(), db.personDao()), FaceEditCounter(),
     )
 
-    private fun rename() = RenamePersonUseCase(db.faceDao(), db.personDao(), db, FaceEditCounter())
+    private fun rename() = RenamePersonUseCaseImpl(db.faceDao(), db.personDao(), db, FaceEditCounter())
 
     /** One identity's direction with a small lean on [axis], so the faces built with it group together. */
     private fun embedding(axis: Int): ByteArray {

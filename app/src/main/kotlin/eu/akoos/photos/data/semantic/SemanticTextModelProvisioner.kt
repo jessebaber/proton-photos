@@ -24,7 +24,7 @@ package eu.akoos.photos.data.semantic
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.akoos.photos.presentation.search.shouldFetchSearchTextModel
+import eu.akoos.photos.domain.usecase.shouldFetchSearchTextModel
 import eu.akoos.photos.service.ModelDownloadService
 import eu.akoos.photos.util.ModelDownloadKind
 import eu.akoos.photos.util.ModelDownloadPhase

@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.presentation.search
 
+import eu.akoos.photos.domain.usecase.shouldFetchSearchTextModel as domainShouldFetchSearchTextModel
+
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.akoos.photos.data.db.dao.ImageEmbeddingDao
@@ -95,4 +97,4 @@ internal fun shouldFetchSearchTextModel(
     textModelPresent: Boolean,
     fetchRunning: Boolean,
     unmetered: Boolean,
-): Boolean = searchAvailable && !textModelPresent && !fetchRunning && unmetered
+): Boolean = domainShouldFetchSearchTextModel(searchAvailable, textModelPresent, fetchRunning, unmetered)

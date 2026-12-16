@@ -40,7 +40,7 @@ import eu.akoos.photos.domain.usecase.GetGalleryItemsUseCase
 import eu.akoos.photos.domain.usecase.ObservePeopleUseCase
 import eu.akoos.photos.domain.usecase.ObservePlacesUseCase
 import eu.akoos.photos.domain.usecase.PlaceCity
-import eu.akoos.photos.domain.usecase.ThemeCategories
+import eu.akoos.photos.data.usecase.ThemeCategories
 import eu.akoos.photos.domain.usecase.ThemeIndex
 import eu.akoos.photos.domain.usecase.ThemeSnapshot
 import eu.akoos.photos.presentation.gallery.FaceBox

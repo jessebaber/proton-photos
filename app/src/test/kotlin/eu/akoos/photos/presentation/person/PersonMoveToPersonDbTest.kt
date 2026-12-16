@@ -56,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import eu.akoos.photos.data.usecase.AssignFacesToPersonUseCaseImpl
 
 /**
  * Moving photos from the person page to another person goes through the shared face assignment: the faces
@@ -109,7 +110,7 @@ class PersonMoveToPersonDbTest {
             hidePersonUseCase = mockk(relaxed = true),
             undoController = mockk(relaxed = true),
             renamePerson = mockk(relaxed = true),
-            assignFacesToPerson = AssignFacesToPersonUseCase(
+            assignFacesToPerson = AssignFacesToPersonUseCaseImpl(
                 db.faceDao(), db.personDao(), db.personManualPhotoDao(), db.personCoverDao(), db.notPersonDao(),
                 db.clusterSummaryDao(), scheduler, db, edits,
             ),

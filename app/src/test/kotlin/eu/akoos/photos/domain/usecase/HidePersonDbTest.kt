@@ -22,6 +22,16 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.AutoMergePeopleUseCase
+
+import eu.akoos.photos.data.usecase.ClusterFacesUseCase
+import eu.akoos.photos.data.usecase.RenamePersonUseCaseImpl
+import eu.akoos.photos.data.usecase.AssignPersonNameUseCaseImpl
+import eu.akoos.photos.data.usecase.HidePersonUseCaseImpl
+import eu.akoos.photos.data.usecase.ShowPersonUseCaseImpl
+import eu.akoos.photos.domain.usecase.HidePersonUseCase
+import eu.akoos.photos.domain.usecase.ShowPersonUseCase
+
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -71,8 +81,8 @@ class HidePersonDbTest {
             .allowMainThreadQueries()
             .setQueryExecutor { it.run() }
             .build()
-        hide = HidePersonUseCase(db.faceDao(), db.personDao(), db, edits)
-        show = ShowPersonUseCase(db.faceDao(), db.personDao(), db, edits)
+        hide = HidePersonUseCaseImpl(db.faceDao(), db.personDao(), db, edits)
+        show = ShowPersonUseCaseImpl(db.faceDao(), db.personDao(), db, edits)
     }
 
     @After
@@ -243,7 +253,7 @@ class HidePersonDbTest {
         person(1L, "Anna", 3)
         person(2L, null, 3)
         hide(acct, 1L)
-        val assign = AssignPersonNameUseCase(
+        val assign = AssignPersonNameUseCaseImpl(
             db.faceDao(), db.personDao(), db.personManualPhotoDao(), db.notPersonDao(),
             db.personCoverDao(), db.clusterSummaryDao(), db,
         )
@@ -258,7 +268,7 @@ class HidePersonDbTest {
     fun `a hidden choice follows a rename and a reserved name is not accepted as one`() = runTest {
         person(1L, "Anna", 2)
         hide(acct, 1L)
-        val rename = RenamePersonUseCase(db.faceDao(), db.personDao(), db, edits)
+        val rename = RenamePersonUseCaseImpl(db.faceDao(), db.personDao(), db, edits)
 
         rename(acct, 1L, "Anne")
 

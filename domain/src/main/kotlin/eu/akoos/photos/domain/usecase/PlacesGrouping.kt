@@ -102,3 +102,39 @@ fun groupPlaces(items: List<LocatedItem>, labelOf: (LocatedItem) -> PlaceLabelPa
 
     return PlacesData(countries, cities)
 }
+
+/**
+ * These places with the store's freshly-decrypted thumbnail URL set on each cloud-only cover, so the cover
+ * has an image source; a device or synced cover already paints from its local uri. A cover with no new
+ * URL is handed back as it is.
+ */
+fun PlacesData.withCoverUrls(urls: Map<String, String>): PlacesData = PlacesData(
+    countries = countries.map { country ->
+        val cover = country.cover?.withStoreUrl(urls)
+        if (cover === country.cover) country else country.copy(cover = cover)
+    },
+    cities = cities.map { city ->
+        val cover = city.cover?.withStoreUrl(urls)
+        if (cover === city.cover) city else city.copy(cover = cover)
+    },
+)
+
+private fun GalleryItem.withStoreUrl(urls: Map<String, String>): GalleryItem {
+    if (this !is GalleryItem.CloudOnly) return this
+    val url = urls[cloud.linkId] ?: cloud.thumbnailUrl
+    return if (url == cloud.thumbnailUrl) this else GalleryItem.CloudOnly(cloud.copy(thumbnailUrl = url))
+}
+
+/** A synced photo has a row under its device uri and one under its linkId; it is counted once, by
+ *  the device row, the file the viewer shows. */
+fun onePerPhoto(located: List<LocatedItem>): List<LocatedItem> {
+    val byPhoto = LinkedHashMap<String, LocatedItem>(located.size)
+    for (row in located) {
+        val kept = byPhoto[row.item.stableId]
+        val item = row.item
+        if (kept == null || (item is GalleryItem.Synced && row.id == item.local.uri)) {
+            byPhoto[row.item.stableId] = row
+        }
+    }
+    return byPhoto.values.toList()
+}

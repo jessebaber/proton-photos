@@ -34,8 +34,10 @@ import eu.akoos.photos.data.face.FaceEditCounter
 import eu.akoos.photos.data.face.FaceIndexingScheduler
 import eu.akoos.photos.data.preferences.SettingsKeys
 import eu.akoos.photos.data.preferences.settingsDataStore
+import eu.akoos.photos.data.usecase.HidePersonUseCaseImpl
 import eu.akoos.photos.domain.usecase.HidePersonUseCase
 import eu.akoos.photos.domain.usecase.HiddenPersonToken
+import eu.akoos.photos.data.usecase.ShowPersonUseCaseImpl
 import eu.akoos.photos.domain.usecase.ShowPersonUseCase
 import eu.akoos.photos.presentation.common.UndoAction
 import eu.akoos.photos.presentation.common.UndoController
@@ -95,8 +97,8 @@ class HiddenPeopleDbTest {
             .allowMainThreadQueries()
             .setQueryExecutor { it.run() }
             .build()
-        hide = HidePersonUseCase(db.faceDao(), db.personDao(), db, edits)
-        show = ShowPersonUseCase(db.faceDao(), db.personDao(), db, edits)
+        hide = HidePersonUseCaseImpl(db.faceDao(), db.personDao(), db, edits)
+        show = ShowPersonUseCaseImpl(db.faceDao(), db.personDao(), db, edits)
         accounts = mockk(relaxed = true)
         every { accounts.getPrimaryUserId() } returns flowOf(user)
     }
