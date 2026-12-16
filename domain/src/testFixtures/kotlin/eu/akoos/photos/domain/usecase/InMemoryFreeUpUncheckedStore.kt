@@ -22,24 +22,19 @@
 
 package eu.akoos.photos.domain.usecase
 
-import eu.akoos.photos.domain.repository.ChangedCopyReplaceStore
-import eu.akoos.photos.domain.repository.PendingChangedCopy
+import eu.akoos.photos.domain.repository.FreeUpUncheckedStore
 
-/** A [ChangedCopyReplaceStore] held in memory, for the tests. */
-internal class InMemoryChangedCopyReplaceStore(var baseline: Long? = 0L) : ChangedCopyReplaceStore {
-    val entries = LinkedHashMap<String, PendingChangedCopy>()
+/** A [FreeUpUncheckedStore] held in memory, for the free-up tests. */
+class InMemoryFreeUpUncheckedStore : FreeUpUncheckedStore {
+    val entries = LinkedHashMap<String, FreeUpUncheckedStore.Kept>()
 
-    override suspend fun all(): List<PendingChangedCopy> = entries.values.toList()
+    override suspend fun all(): Map<String, FreeUpUncheckedStore.Kept> = entries.toMap()
 
-    override suspend fun pendingFor(deviceUri: String): PendingChangedCopy? = entries[deviceUri]
-
-    override suspend fun add(entry: PendingChangedCopy) {
-        entries[entry.deviceUri] = entry
+    override suspend fun mark(uri: String, kept: FreeUpUncheckedStore.Kept) {
+        entries[uri] = kept
     }
 
-    override suspend fun remove(deviceUri: String) {
-        entries.remove(deviceUri)
+    override suspend fun unmark(uris: Collection<String>) {
+        uris.forEach { entries.remove(it) }
     }
-
-    override suspend fun baselineMs(nowMs: Long): Long = baseline ?: nowMs.also { baseline = it }
 }

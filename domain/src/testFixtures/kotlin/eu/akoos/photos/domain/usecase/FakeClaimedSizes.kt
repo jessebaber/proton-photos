@@ -27,7 +27,7 @@ import eu.akoos.photos.domain.repository.DriveCopyXAttr
 import me.proton.core.domain.entity.UserId
 
 /** A [DriveCopyClaimedSize] answering from [sizes] by link id (absent = unreadable), recording each ask. */
-internal class FakeClaimedSizes(val sizes: MutableMap<String, Long> = mutableMapOf()) : DriveCopyClaimedSize {
+class FakeClaimedSizes(val sizes: MutableMap<String, Long> = mutableMapOf()) : DriveCopyClaimedSize {
     /** Each ask as link id to whether it allowed a fetch. */
     val asked = ArrayList<Pair<String, Boolean>>()
 

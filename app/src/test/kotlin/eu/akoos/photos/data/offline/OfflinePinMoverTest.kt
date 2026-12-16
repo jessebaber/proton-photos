@@ -90,7 +90,7 @@ class OfflinePinMoverTest {
     fun `a pinned photo's pin moves to its replacement with the new offline copy, and the old copy goes`() = runBlocking {
         pin("old", "other")
         val fetched = File("fetched")
-        coEvery { cloud.downloadFullResPhoto(userId, replacement, any(), any()) } returns CachedOriginal(fetched)
+        coEvery { cloud.downloadFullResPhoto(userId, replacement, any()) } returns CachedOriginal(fetched)
 
         val moved = mover.move(userId, "old", replacement)
 
@@ -108,14 +108,14 @@ class OfflinePinMoverTest {
 
         assertFalse(moved)
         assertEquals(setOf("other"), pins())
-        coVerify(exactly = 0) { cloud.downloadFullResPhoto(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { cloud.downloadFullResPhoto(any(), any(), any()) }
         verify(exactly = 0) { store.delete(any()) }
     }
 
     @Test
     fun `a failed fetch keeps the old pin and its copy`() = runBlocking {
         pin("old")
-        coEvery { cloud.downloadFullResPhoto(any(), any(), any(), any()) } throws IOException("offline")
+        coEvery { cloud.downloadFullResPhoto(any(), any(), any()) } throws IOException("offline")
 
         val moved = mover.move(userId, "old", replacement)
 
@@ -127,7 +127,7 @@ class OfflinePinMoverTest {
     @Test
     fun `a pin taken away during the fetch is not brought back, and the fetched copy goes`() = runBlocking {
         pin("old")
-        coEvery { cloud.downloadFullResPhoto(any(), any(), any(), any()) } coAnswers {
+        coEvery { cloud.downloadFullResPhoto(any(), any(), any()) } coAnswers {
             pin()
             CachedOriginal(File("fetched"))
         }
@@ -148,7 +148,7 @@ class OfflinePinMoverTest {
 
         assertTrue(moved)
         assertEquals(setOf("new"), pins())
-        coVerify(exactly = 0) { cloud.downloadFullResPhoto(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { cloud.downloadFullResPhoto(any(), any(), any()) }
         verify { store.delete("old") }
     }
 
@@ -158,7 +158,7 @@ class OfflinePinMoverTest {
 
         mover.moveInBackground(userId, "old", replacement)
 
-        coVerify(exactly = 0) { cloud.downloadFullResPhoto(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { cloud.downloadFullResPhoto(any(), any(), any()) }
         assertEquals(setOf("other"), pins())
     }
 }

@@ -175,6 +175,7 @@ ksp {
 
 dependencies {
     implementation(project(":domain"))
+    testImplementation(testFixtures(project(":domain")))
 
     // Media3 brings in an older Guava with a known deserialization flaw; the fixed one is required instead.
     constraints {
@@ -344,7 +345,6 @@ dependencies {
     testImplementation(libs.room.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
-    testImplementation(testFixtures(project(":domain")))
     androidTestImplementation(libs.androidx.test.ext)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)

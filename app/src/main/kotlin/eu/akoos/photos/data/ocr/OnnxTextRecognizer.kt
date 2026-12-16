@@ -91,7 +91,7 @@ class OnnxTextRecognizer(
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Runtime threads per session; null keeps the Runtime default of one per core. */
     private val intraOpThreads: Int? = null,
-) : TextRecognizer {
+) : TextRecognizer<Bitmap> {
 
     private val appContext = context.applicationContext
     private val models = OcrModelManager(appContext)
@@ -309,7 +309,7 @@ class OnnxTextRecognizer(
      * release itself waits for that run to unwind, because closing a session under one is a native
      * crash rather than an exception.
      */
-    fun close() {
+    override fun close() {
         if (closed) return
         closed = true
         activeRun?.cancel()

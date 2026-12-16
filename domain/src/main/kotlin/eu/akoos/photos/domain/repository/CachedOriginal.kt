@@ -20,21 +20,22 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package eu.akoos.photos.domain.usecase
+package eu.akoos.photos.domain.repository
 
-import eu.akoos.photos.domain.repository.FreeUpUncheckedStore
+import java.io.File
 
-/** A [FreeUpUncheckedStore] held in memory, for the free-up tests. */
-internal class InMemoryFreeUpUncheckedStore : FreeUpUncheckedStore {
-    val entries = LinkedHashMap<String, FreeUpUncheckedStore.Kept>()
+/**
+ * A full-size photo held in the download cache. The bytes on disk may be encrypted; only
+ * [storedFile], [exists] and [plainLength] are visible here. Opening or copying plaintext is a
+ * data-layer concern.
+ */
+interface CachedOriginal {
+    /** The on-disk cache file (possibly encrypted). */
+    val storedFile: File
 
-    override suspend fun all(): Map<String, FreeUpUncheckedStore.Kept> = entries.toMap()
+    /** Whether [storedFile] is a non-empty file. */
+    fun exists(): Boolean
 
-    override suspend fun mark(uri: String, kept: FreeUpUncheckedStore.Kept) {
-        entries[uri] = kept
-    }
-
-    override suspend fun unmark(uris: Collection<String>) {
-        uris.forEach { entries.remove(it) }
-    }
+    /** The size of the photo itself, not of the file holding it. */
+    val plainLength: Long
 }

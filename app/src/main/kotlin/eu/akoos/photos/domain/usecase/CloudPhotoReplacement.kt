@@ -28,6 +28,7 @@ import android.util.Log
 import eu.akoos.photos.data.repository.drive.UploadXAttrMetadata
 import eu.akoos.photos.domain.entity.CloudPhoto
 import eu.akoos.photos.domain.entity.LocalMediaItem
+import eu.akoos.photos.data.localcrypto.LocalFiles
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.util.isTransientApiError
 import eu.akoos.photos.util.cachedBlobFile
@@ -178,7 +179,12 @@ class CloudPhotoReplacement(
                 // so nothing here reads or changes it by its path.
                 val source = File(workDir, "cloud_${photo.linkId.take(24)}_${System.currentTimeMillis()}").also { file ->
                     working = file
-                    cachedOriginal.copyPlainTo(file, context)
+                    val copied = LocalFiles.openPlain(context, original).use { input ->
+                        java.io.FileOutputStream(file).use { input.copyTo(it) }
+                    }
+                    if (copied != file.length() || copied != cachedOriginal.plainLength) {
+                        throw java.io.IOException("copy of the original incomplete")
+                    }
                 }
 
                 val copy = prepare.prepare(source) ?: return Result.Skipped

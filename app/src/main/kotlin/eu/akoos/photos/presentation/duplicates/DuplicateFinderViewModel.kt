@@ -537,7 +537,7 @@ class DuplicateFinderViewModel @Inject constructor(
                 val file = cloudRepo.downloadFullResPhoto(userId, photo)
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 eu.akoos.photos.data.localcrypto.LocalFiles.decodeBitmap(null, file.storedFile, bounds)
-                CloudFullRes(file.fileUri.toString(), file.plainLength, bounds.outWidth, bounds.outHeight)
+                CloudFullRes(Uri.fromFile(file.storedFile).toString(), file.plainLength, bounds.outWidth, bounds.outHeight)
             }.getOrNull()
             if (info != null) _cloudFullRes.update { it + (linkId to info) }
             fullResInFlight.remove(linkId)

@@ -2707,7 +2707,7 @@ class PhotoViewerViewModel @Inject constructor(
             _downloadProgress.value = null
             result.fold(
                 onSuccess = { file ->
-                    val fileUri = file.fileUri
+                    val fileUri = Uri.fromFile(file.storedFile)
                     // Publish the resolved on-disk size so the details sheet can fall back
                     // to it when CloudPhoto.sizeBytes is 0 (server-side gap for videos).
                     _cloudFullResSize.value = file.plainLength

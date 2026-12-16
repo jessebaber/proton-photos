@@ -39,6 +39,7 @@ import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.data.api.dto.BatchLinkDto
 import eu.akoos.photos.data.preferences.SettingsKeys
 import eu.akoos.photos.data.preferences.settingsDataStore
+import eu.akoos.photos.data.localcrypto.VaultFiles
 import eu.akoos.photos.data.repository.PhotoLocationResolver
 import eu.akoos.photos.data.repository.drive.LinkDetailHelpers
 import eu.akoos.photos.data.transfer.ItemCancels
@@ -189,12 +190,11 @@ class DownloadPhotosUseCase @Inject constructor(
                             val folder = folderByLinkId[photo.linkId] ?: folderName
                             val file = cloudRepo.downloadFullResPhoto(
                                 userId, photo,
-                                preResolvedLinkDetail = prefetch.linkDetailByLinkId[photo.linkId],
                             )
                             // The cache keeps the original encrypted; the save stamps and copies a plaintext
                             // scratch copy of it, deleted after.
                             val gps = resolveGpsForExif(userId, photo)
-                            val saved = file.withPlainFile(context) { plain ->
+                            val saved = VaultFiles.withPlainFile(context, file.storedFile) { plain ->
                                 saveFileToMediaStore(
                                     plain, photo.displayName, photo.mimeType, folder,
                                     captureTimeSeconds = photo.captureTime,
@@ -202,7 +202,7 @@ class DownloadPhotosUseCase @Inject constructor(
                                     driveHash = driveHash,
                                 )
                             }
-                            file.delete()
+                            file.storedFile.delete()
                             // A null copy means the file was never written: MediaStore refused the
                             // insert, or the copy failed part-way, which on a full volume is the
                             // common case. Counting it as done reported a photo saved that is not on
@@ -293,14 +293,13 @@ class DownloadPhotosUseCase @Inject constructor(
                                 val folder = folderByLinkId[photo.linkId] ?: folderName
                                 val file = cloudRepo.downloadFullResPhoto(
                                     userId, photo,
-                                    preResolvedLinkDetail = prefetch.linkDetailByLinkId[photo.linkId],
                                 )
                                 // The cache keeps the original encrypted; the save stamps and copies a
                                 // plaintext scratch copy of it. Both go on every exit, a cancel included,
                                 // so a stopped photo leaves neither behind.
                                 val saved = try {
                                     val gps = resolveGpsForExif(userId, photo)
-                                    file.withPlainFile(context) { plain ->
+                                    VaultFiles.withPlainFile(context, file.storedFile) { plain ->
                                         saveFileToMediaStore(
                                             plain, photo.displayName, photo.mimeType, folder,
                                             captureTimeSeconds = photo.captureTime,
@@ -310,7 +309,7 @@ class DownloadPhotosUseCase @Inject constructor(
                                         )
                                     }
                                 } finally {
-                                    file.delete()
+                                    file.storedFile.delete()
                                 }
                                 // A null copy means the file was never written: MediaStore refused the
                                 // insert, or the copy failed part-way, which on a full volume is the

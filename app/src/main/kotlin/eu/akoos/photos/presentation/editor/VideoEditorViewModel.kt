@@ -1030,7 +1030,7 @@ class VideoEditorViewModel @Inject constructor(
                 }
                 return@launch
             }
-            val parsed = file.fileUri
+            val parsed = Uri.fromFile(file.storedFile)
             val retriever = MediaMetadataRetriever()
             val meta = runCatching {
                 retriever.setDataSource(context, eu.akoos.photos.data.localcrypto.VaultFiles.readableUri(context, parsed))
@@ -1326,7 +1326,7 @@ class VideoEditorViewModel @Inject constructor(
                 }
                 return@launch
             }
-            addVideoSource(file.fileUri.toString(), photo.displayName, galleryKey = photo.linkId)
+            addVideoSource(Uri.fromFile(file.storedFile).toString(), photo.displayName, galleryKey = photo.linkId)
         }
     }
 

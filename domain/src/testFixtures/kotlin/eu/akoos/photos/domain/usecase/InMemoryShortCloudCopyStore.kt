@@ -25,7 +25,7 @@ package eu.akoos.photos.domain.usecase
 import eu.akoos.photos.domain.repository.ShortCloudCopyStore
 
 /** A [ShortCloudCopyStore] held in memory, for the tests. The editor-copy look counts as done unless [checked] is false. */
-internal class InMemoryShortCloudCopyStore(var checked: Boolean = true) : ShortCloudCopyStore {
+class InMemoryShortCloudCopyStore(var checked: Boolean = true) : ShortCloudCopyStore {
     val ids = LinkedHashSet<String>()
     var startedMs: Long? = null
 
