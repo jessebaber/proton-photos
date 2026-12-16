@@ -64,13 +64,12 @@ object ThemePrefsBoot {
 /**
  * The theme mode key the in-app screens follow: the saved [themeMode], else the legacy [legacyDark]
  * switch, else "system", matching what Settings and the setup wizard show for a fresh install.
+ *
+ * Data-layer callers keep this import; presentation uses [eu.akoos.photos.domain.settings.BootPreferences]
+ * or [eu.akoos.photos.domain.settings.resolveThemeModeKey].
  */
 fun resolveThemeModeKey(themeMode: String?, legacyDark: Boolean?): String =
-    themeMode ?: when (legacyDark) {
-        true -> "dark"
-        false -> "light"
-        null -> "system"
-    }
+    eu.akoos.photos.domain.settings.themeModeKeyOf(themeMode, legacyDark)
 
 /**
  * Runs once per install. Earlier versions drew an install with no saved theme dark, so such an install
