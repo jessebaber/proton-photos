@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import android.app.PendingIntent
+
 import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.Preferences

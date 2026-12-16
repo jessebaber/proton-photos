@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import android.content.IntentSender
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

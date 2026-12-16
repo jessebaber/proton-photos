@@ -22,6 +22,7 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.FreeUpSpaceUseCaseImpl
 import android.content.Context
 import eu.akoos.photos.data.api.dto.BatchLinkDto
 import eu.akoos.photos.data.api.dto.LinkCoreDto
@@ -60,7 +61,7 @@ class FreeUpSpaceVerifyTest {
     private val volumeId = "vol-1"
     private lateinit var cloudRepo: DrivePhotoRepository
     private lateinit var linkDetailHelpers: LinkDetailHelpers
-    private lateinit var useCase: FreeUpSpaceUseCase
+    private lateinit var useCase: FreeUpSpaceUseCaseImpl
 
     /** A SYNCED, backed-up candidate carrying [linkId] as its cloud link (null = never paired). */
     private fun candidate(linkId: String?) = SyncState(
@@ -85,7 +86,7 @@ class FreeUpSpaceVerifyTest {
         linkDetailHelpers = mockk(relaxed = true)
         val context = mockk<Context>(relaxed = true)
         val syncStateRepo = mockk<SyncStateRepository>(relaxed = true)
-        useCase = FreeUpSpaceUseCase(
+        useCase = FreeUpSpaceUseCaseImpl(
             context, syncStateRepo, cloudRepo, linkDetailHelpers, mockk(relaxed = true),
             InMemoryFreeUpUncheckedStore(), InMemoryShortCloudCopyStore(),
         )

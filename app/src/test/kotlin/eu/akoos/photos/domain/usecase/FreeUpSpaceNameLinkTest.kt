@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.FreeUpSpaceUseCaseImpl
+import eu.akoos.photos.domain.usecase.FreeUpResult
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -62,7 +64,7 @@ class FreeUpSpaceNameLinkTest {
     private lateinit var linkDetailHelpers: LinkDetailHelpers
     private lateinit var resolver: ContentResolver
     private lateinit var localRepo: LocalMediaRepository
-    private lateinit var useCase: FreeUpSpaceUseCase
+    private lateinit var useCase: FreeUpSpaceUseCaseImpl
     private val unchecked = InMemoryFreeUpUncheckedStore()
 
     /** A row whose recorded bytes match the device file exactly, so only the link mark can keep it. */
@@ -91,7 +93,7 @@ class FreeUpSpaceNameLinkTest {
         val cloudRepo = mockk<DrivePhotoRepository>(relaxed = true)
         linkDetailHelpers = mockk(relaxed = true)
         localRepo = mockk(relaxed = true)
-        useCase = FreeUpSpaceUseCase(context, repo, cloudRepo, linkDetailHelpers, localRepo, unchecked, InMemoryShortCloudCopyStore())
+        useCase = FreeUpSpaceUseCaseImpl(context, repo, cloudRepo, linkDetailHelpers, localRepo, unchecked, InMemoryShortCloudCopyStore())
         coEvery { localRepo.fileStamp(any()) } returns DeviceFileStamp(1024L, 0L)
         coEvery { localRepo.sha1(any()) } answers { "hash-" + firstArg<String>().substringAfterLast('/') }
         coEvery { cloudRepo.getVolumeId(userId) } returns volumeId
@@ -116,7 +118,7 @@ class FreeUpSpaceNameLinkTest {
 
         val result = useCase.verifyAndReclaim(userId, listOf(proven, byName, rewritten))
 
-        assertEquals(FreeUpSpaceUseCase.FreeUpResult.Done(freed = 1, unchecked = 2), result)
+        assertEquals(FreeUpResult.Done(freed = 1, unchecked = 2), result)
         coVerify(exactly = 1) { repo.updateStatusAndDeleteLocal(proven.localUri, SyncStatus.CLOUD_ONLY) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(byName.localUri, any()) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(rewritten.localUri, any()) }
@@ -134,7 +136,7 @@ class FreeUpSpaceNameLinkTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(FreeUpSpaceUseCase.FreeUpResult.Done(freed = 0), result)
+        assertEquals(FreeUpResult.Done(freed = 0), result)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
     }
 

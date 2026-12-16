@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.presentation.editor
 
+import eu.akoos.photos.data.usecase.CloudLinkCheck
+
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -597,7 +599,7 @@ class VideoEditorViewModel @Inject constructor(
     private val staleUploadClaims: eu.akoos.photos.domain.usecase.StaleUploadClaims,
     private val copyCarry: eu.akoos.photos.domain.usecase.CarryOverToCopy,
     private val replaceCarry: eu.akoos.photos.domain.usecase.CarryOverToReplacement,
-    private val linkCheck: eu.akoos.photos.domain.usecase.CloudLinkCheck,
+    private val linkCheck: eu.akoos.photos.data.usecase.CloudLinkCheck,
     private val syncedReplace: eu.akoos.photos.domain.usecase.WriteSyncedPhotoMetadataUseCase,
 ) : ViewModel() {
 

@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.presentation.folders
 
+import android.app.PendingIntent
+
 import eu.akoos.photos.R
 import eu.akoos.photos.domain.entity.CloudPhoto
 import eu.akoos.photos.domain.entity.GalleryItem

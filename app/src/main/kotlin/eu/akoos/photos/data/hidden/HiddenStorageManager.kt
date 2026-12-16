@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.data.hidden
 
+import android.app.PendingIntent
+
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -62,7 +64,7 @@ import kotlin.coroutines.resume
  * Hide flow:
  *   1. [store] copies the source bytes into `filesDir/hidden/<uuid>.<ext>` (private to this app)
  *   2. The caller is expected to delete the source MediaStore entry via the existing
- *      DeletePhotoUseCase pipeline (which handles the Android 11+ system trash confirmation).
+ *      DeletePhotoUseCase<PendingIntent> pipeline (which handles the Android 11+ system trash confirmation).
  *
  * Unhide flow:
  *   1. [restore] inserts a fresh MediaStore entry carrying the original bytes, at the path the

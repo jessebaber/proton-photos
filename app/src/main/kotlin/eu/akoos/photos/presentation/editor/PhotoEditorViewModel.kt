@@ -86,7 +86,7 @@ import eu.akoos.photos.util.MetadataStripConfig
 import eu.akoos.photos.util.MotionPhotoUtil
 import eu.akoos.photos.domain.usecase.CarryOverToCopy
 import eu.akoos.photos.domain.usecase.CarryOverToReplacement
-import eu.akoos.photos.domain.usecase.CloudLinkCheck
+import eu.akoos.photos.data.usecase.CloudLinkCheck
 import eu.akoos.photos.domain.usecase.CloudPhotoReplacement
 import eu.akoos.photos.domain.usecase.CompressCloudPhotoUseCase
 import eu.akoos.photos.domain.usecase.WriteSyncedPhotoMetadataUseCase

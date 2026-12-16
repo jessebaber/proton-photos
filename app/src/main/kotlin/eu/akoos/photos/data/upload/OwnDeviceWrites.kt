@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.data.upload
 
+import android.app.PendingIntent
+
 import eu.akoos.photos.domain.entity.DeviceFileStamp
 import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.repository.DrivePhotoRepository

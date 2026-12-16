@@ -22,6 +22,10 @@
 
 package eu.akoos.photos.presentation.editor
 
+import android.app.PendingIntent
+
+import eu.akoos.photos.data.usecase.FreeUpSpaceUseCaseImpl
+
 import android.content.ContentResolver
 import android.content.Context
 import androidx.room.Room
@@ -84,7 +88,7 @@ class SyncedEditCopyFreeUpTest {
     private lateinit var resolver: ContentResolver
     private val shortCopies = InMemoryShortCloudCopyStore()
     private val unchecked = InMemoryFreeUpUncheckedStore()
-    private lateinit var useCase: FreeUpSpaceUseCase
+    private lateinit var useCase: FreeUpSpaceUseCaseImpl
 
     @Before
     fun setUp() {
@@ -110,7 +114,7 @@ class SyncedEditCopyFreeUpTest {
         )
         localRepo = mockk(relaxed = true)
         coEvery { localRepo.fileStamp(uri) } returns DeviceFileStamp(deviceSize, savedAtSec)
-        useCase = FreeUpSpaceUseCase(context, repo, cloudRepo, links, localRepo, unchecked, shortCopies)
+        useCase = FreeUpSpaceUseCaseImpl(context, repo, cloudRepo, links, localRepo, unchecked, shortCopies)
     }
 
     @After

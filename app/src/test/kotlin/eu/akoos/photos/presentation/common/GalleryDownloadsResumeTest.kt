@@ -179,11 +179,11 @@ class GalleryDownloadsResumeTest {
         } coAnswers {
             recordAsked(this.call)
             val journal = arg<DownloadPhotosUseCase.RowJournal>(8)
-            journal.opened(Uri.parse(rowUri(10)))
+            journal.opened(rowUri(10))
             arg<(String) -> Unit>(4).invoke(rowUri(10))
-            journal.settled(Uri.parse(rowUri(10)))
+            journal.settled(rowUri(10))
             arg<(String, ItemResult) -> Unit>(7).invoke("a", ItemResult.SAVED)
-            journal.opened(Uri.parse(rowUri(11)))
+            journal.opened(rowUri(11))
             bStarted.complete(Unit)
             CompletableDeferred<Nothing>().await()
         }
@@ -202,9 +202,9 @@ class GalleryDownloadsResumeTest {
         } coAnswers {
             recordAsked(this.call)
             val journal = arg<DownloadPhotosUseCase.RowJournal>(8)
-            journal.opened(Uri.parse(rowUri(12)))
+            journal.opened(rowUri(12))
             arg<(String) -> Unit>(4).invoke(rowUri(12))
-            journal.settled(Uri.parse(rowUri(12)))
+            journal.settled(rowUri(12))
             arg<(String, ItemResult) -> Unit>(7).invoke("b", ItemResult.SAVED)
             DownloadPhotosUseCase.Progress(done = 1, total = 1, failed = 0)
         }

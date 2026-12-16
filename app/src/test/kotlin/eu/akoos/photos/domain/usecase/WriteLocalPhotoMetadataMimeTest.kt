@@ -22,12 +22,14 @@
 
 package eu.akoos.photos.domain.usecase
 
+import android.content.IntentSender
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure coverage for the mime gates in [WriteLocalPhotoMetadataUseCase] that decide the write path: a
+ * Pure coverage for the mime gates in [WriteLocalPhotoMetadataUseCase<IntentSender>] that decide the write path: a
  * video carries no EXIF (location edit refused) and only JPEG / PNG / WebP take the embedded EXIF
  * datetime leg, while an ISO base media video takes the mvhd stamp instead. Case- and
  * parameter-insensitive. No Android is instantiated.

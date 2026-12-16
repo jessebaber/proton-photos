@@ -22,6 +22,10 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.DriveLinkFacts
+
+import eu.akoos.photos.data.usecase.CloudLinkCheck
+
 import android.content.Context
 import android.content.ContentResolver
 import android.net.Uri

@@ -22,6 +22,7 @@
 
 package eu.akoos.photos.presentation.settings
 
+import android.app.PendingIntent
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
@@ -70,7 +71,7 @@ import javax.inject.Inject
  */
 class PendingDeleteVerifier @Inject constructor(
     private val syncStateRepo: SyncStateRepository,
-    private val freeUpSpace: FreeUpSpaceUseCase,
+    private val freeUpSpace: FreeUpSpaceUseCase<PendingIntent>,
     private val shortCopies: eu.akoos.photos.domain.repository.ShortCloudCopyStore,
 ) {
     /** [confirmed] may go into the trash request; [failed] no longer may and leave the queue. */

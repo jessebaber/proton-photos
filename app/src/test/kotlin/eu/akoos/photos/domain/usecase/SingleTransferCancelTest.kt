@@ -22,6 +22,10 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.domain.usecase.DownloadPhotosUseCase
+
+import eu.akoos.photos.data.usecase.DownloadPhotosUseCaseImpl
+
 import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
@@ -64,7 +68,7 @@ class SingleTransferCancelTest {
 
     private lateinit var context: Context
     private lateinit var cloud: FakeDrivePhotoRepository
-    private lateinit var useCase: DownloadPhotosUseCase
+    private lateinit var useCase: DownloadPhotosUseCaseImpl
     private val userId = UserId("test-user")
 
     @Before
@@ -73,7 +77,7 @@ class SingleTransferCancelTest {
         cloud = FakeDrivePhotoRepository()
         val linkDetails = mockk<eu.akoos.photos.data.repository.drive.LinkDetailHelpers>()
         coEvery { linkDetails.batchFetchLinkDetails(any(), any(), any()) } returns emptyMap()
-        useCase = DownloadPhotosUseCase(
+        useCase = DownloadPhotosUseCaseImpl(
             context = context,
             cloudRepo = cloud,
             syncStateRepo = mockk(relaxed = true),
@@ -103,7 +107,7 @@ class SingleTransferCancelTest {
 
         val progress = useCase.downloadGalleryItems(
             userId, listOf(cloudItem("a"), cloudItem("b"), cloudItem("c")),
-            cancels = cancels,
+            cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run),
             onItemState = { key, running -> states += key to running },
         )
 
@@ -122,7 +126,7 @@ class SingleTransferCancelTest {
 
         val progress = useCase.downloadGalleryItems(
             userId, listOf(cloudItem("a"), cloudItem("b"), cloudItem("c")),
-            cancels = cancels,
+            cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run),
         )
 
         assertEquals(listOf("a", "b"), cloud.downloadedLinkIds.sorted())
@@ -143,10 +147,10 @@ class SingleTransferCancelTest {
         }
         val linkDetails = mockk<eu.akoos.photos.data.repository.drive.LinkDetailHelpers>()
         coEvery { linkDetails.batchFetchLinkDetails(any(), any(), any()) } returns emptyMap()
-        val saving = DownloadPhotosUseCase(context, cloud, mockk(relaxed = true), linkDetails, resolver)
+        val saving = DownloadPhotosUseCaseImpl(context, cloud, mockk(relaxed = true), linkDetails, resolver)
 
         val progress = saving.downloadGalleryItems(
-            userId, listOf(cloudItem("a", "image/jpeg")), cancels = cancels,
+            userId, listOf(cloudItem("a", "image/jpeg")), cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run),
         )
 
         assertEquals(1, progress.cancelled)
@@ -161,7 +165,7 @@ class SingleTransferCancelTest {
 
         val progress = useCase.downloadGalleryItems(
             userId, listOf(cloudItem("a", "image/jpeg")),
-            cancels = cancels,
+            cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run),
             onSaved = { uri ->
                 saved += uri
                 cancels.cancel("a")
@@ -257,7 +261,7 @@ class SingleTransferCancelTest {
         MediaState.onQuery = { uri -> if (uri.lastPathSegment?.toLongOrNull() == null) cancels.cancel("a") }
 
         val progress = useCase.downloadGalleryItems(
-            userId, listOf(cloudItem("a", "image/jpeg")), cancels = cancels,
+            userId, listOf(cloudItem("a", "image/jpeg")), cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run),
         )
 
         assertEquals(1, progress.cancelled)
@@ -283,7 +287,7 @@ class SingleTransferCancelTest {
         MediaState.onQuery = { uri -> if (uri.lastPathSegment?.toLongOrNull() == null) cancels.cancel("a") }
 
         val progress = useCase.downloadGalleryItems(
-            userId, listOf(photo), cancels = cancels, onSaved = { saved += it },
+            userId, listOf(photo), cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run), onSaved = { saved += it },
         )
 
         assertEquals(1, progress.cancelled)
@@ -302,7 +306,7 @@ class SingleTransferCancelTest {
         val saved = mutableListOf<String>()
 
         val progress = useCase.downloadGalleryItems(
-            userId, listOf(cloudItem("a", "image/jpeg")), cancels = cancels, onSaved = { saved += it },
+            userId, listOf(cloudItem("a", "image/jpeg")), cancels = DownloadPhotosUseCase.ItemCancelRun(cancels::run), onSaved = { saved += it },
         )
 
         assertEquals(0, progress.cancelled)
@@ -321,7 +325,7 @@ class SingleTransferCancelTest {
         val saved = mutableListOf<String>()
 
         val progress = useCase.downloadGalleryItems(
-            userId, listOf(cloudItem("a", "image/jpeg")), cancels = ItemCancels(), onSaved = { saved += it },
+            userId, listOf(cloudItem("a", "image/jpeg")), cancels = ItemCancels().let { c -> DownloadPhotosUseCase.ItemCancelRun(c::run) }, onSaved = { saved += it },
         )
 
         assertEquals(1, progress.done)

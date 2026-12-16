@@ -72,7 +72,7 @@ apksigner verify --print-certs photosforproton-arm64-v8a-release.apk
 
 ## Architecture
 
-Clean architecture in a single module, with strict one-way layer dependencies:
+Clean architecture across two Gradle modules (`:app` and a pure Kotlin `:domain`), with strict one-way layer dependencies:
 
 | Layer | Holds | Depends on |
 |---|---|---|
@@ -85,6 +85,7 @@ Hilt binds the Data implementations to the Domain interfaces; every Proton Drive
 ## Project structure
 
 ```
+domain/               Pure Kotlin domain module (entities, repository interfaces, pure use cases)
 app/src/main/kotlin/eu/akoos/photos/
 ├── presentation/     UI: Composables + ViewModels
 │   ├── auth/         Sign-in
@@ -169,7 +170,7 @@ app/src/main/kotlin/eu/akoos/photos/
 
 ## Tech stack
 
-- Kotlin · Jetpack Compose · Material 3
+- Kotlin · two Gradle modules (`:app` and pure Kotlin `:domain`) · Jetpack Compose · Material 3
 - Hilt (DI) · Room (DB) · Coil (images) · OkHttp + Retrofit (network) · Media3/ExoPlayer (video) · [osmdroid](https://github.com/osmdroid/osmdroid) (map tiles)
 - Offline place names from the [GeoNames](https://www.geonames.org/) cities15000 dataset (CC BY 4.0), bundled under `app/src/main/assets`
 - [ProtonCore Android](https://github.com/ProtonMail/protoncore_android) (GPL-3.0) + [GoOpenPGP](https://github.com/ProtonMail/gopenpgp) for auth, keys, crypto

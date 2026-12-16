@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import android.app.PendingIntent
+
 import eu.akoos.photos.domain.entity.CloudPhoto
 import eu.akoos.photos.domain.entity.GalleryItem
 import eu.akoos.photos.domain.entity.LocalMediaItem
@@ -35,7 +37,7 @@ import org.junit.Test
 
 /**
  * Pure-value coverage for the two safety decisions of the app's most destructive path, extracted from
- * [DeletePhotoUseCase]: [DeletePhotoUseCase.computeDeleteTargets] (which device URIs and which cloud
+ * [DeletePhotoUseCase<PendingIntent>]: [DeletePhotoUseCase.computeDeleteTargets] (which device URIs and which cloud
  * linkIds a delete acts on) and [DeletePhotoUseCase.postDeleteSyncStatus] (the SyncState a row lands in
  * once its device copy is gone). The invariant pinned here is that a copy the user chose to keep is
  * never destroyed: a keep-local delete touches no device file, a free-up-space delete never trashes a

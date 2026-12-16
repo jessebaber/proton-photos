@@ -22,6 +22,9 @@
 
 package eu.akoos.photos.presentation.settings
 
+import android.app.PendingIntent
+
+import eu.akoos.photos.domain.usecase.PendingDeleteCheck
 import eu.akoos.photos.domain.entity.SyncState
 import eu.akoos.photos.domain.entity.SyncStatus
 import eu.akoos.photos.domain.repository.SyncStateRepository
@@ -47,7 +50,7 @@ class PendingDeleteVerifierTest {
 
     private val userId = UserId("u1")
     private lateinit var repo: SyncStateRepository
-    private lateinit var freeUp: FreeUpSpaceUseCase
+    private lateinit var freeUp: FreeUpSpaceUseCase<PendingIntent>
     private lateinit var verifier: PendingDeleteVerifier
     private val shortCopies = InMemoryShortCloudCopyStore()
 
@@ -77,7 +80,7 @@ class PendingDeleteVerifierTest {
         coEvery { repo.cloudPairedLinkIds(userId, any()) } returns rows.associate { it.localUri to it.cloudFileId!! }
         coEvery { repo.getByUris(any()) } returns rows
         // Row 2's Drive copy was trashed elsewhere; row 3's device file was edited.
-        coEvery { freeUp.confirmPendingDeletes(userId, rows) } returns FreeUpSpaceUseCase.PendingDeleteCheck(listOf(rows[0]), emptyList())
+        coEvery { freeUp.confirmPendingDeletes(userId, rows) } returns PendingDeleteCheck(listOf(rows[0]), emptyList())
 
         val outcome = verifier.verify(userId, uris)
 
@@ -95,7 +98,7 @@ class PendingDeleteVerifierTest {
         coEvery { repo.cloudPairedLinkIds(userId, any()) } returns
             listOf(mine, notBackedUp, cloudOnly).associate { it.localUri to it.cloudFileId!! }
         coEvery { repo.getByUris(any()) } returns listOf(mine, notBackedUp, cloudOnly)
-        coEvery { freeUp.confirmPendingDeletes(userId, listOf(mine)) } returns FreeUpSpaceUseCase.PendingDeleteCheck(listOf(mine), emptyList())
+        coEvery { freeUp.confirmPendingDeletes(userId, listOf(mine)) } returns PendingDeleteCheck(listOf(mine), emptyList())
 
         val outcome = verifier.verify(userId, uris)
 
@@ -127,7 +130,7 @@ class PendingDeleteVerifierTest {
         coEvery { repo.cloudPairedLinkIds(userId, any()) } returns rows.associate { it.localUri to it.cloudFileId!! }
         coEvery { repo.getByUris(any()) } returns rows
         coEvery { freeUp.confirmPendingDeletes(userId, rows) } returns
-            FreeUpSpaceUseCase.PendingDeleteCheck(listOf(rows[0]), afterWholeBackup = listOf(rows[1]))
+            PendingDeleteCheck(listOf(rows[0]), afterWholeBackup = listOf(rows[1]))
 
         val outcome = verifier.verify(userId, rows.map { it.localUri }.toSet())
 
@@ -142,7 +145,7 @@ class PendingDeleteVerifierTest {
         coEvery { repo.cloudPairedLinkIds(userId, any()) } returns rows.associate { it.localUri to it.cloudFileId!! }
         coEvery { repo.getByUris(any()) } returns rows
         coEvery { freeUp.confirmPendingDeletes(userId, rows) } returns
-            FreeUpSpaceUseCase.PendingDeleteCheck(listOf(rows[0]), emptyList(), checkAgain = listOf(rows[1]))
+            PendingDeleteCheck(listOf(rows[0]), emptyList(), checkAgain = listOf(rows[1]))
 
         val outcome = verifier.verify(userId, rows.map { it.localUri }.toSet())
 
@@ -160,7 +163,7 @@ class PendingDeleteVerifierTest {
         coEvery { repo.cloudPairedLinkIds(userId, any()) } returns mapOf(backedUp.localUri to "cloud-1")
         coEvery { repo.getByUris(any()) } returns listOf(backedUp)
         coEvery { freeUp.confirmPendingDeletes(userId, listOf(backedUp)) } returns
-            FreeUpSpaceUseCase.PendingDeleteCheck(listOf(backedUp), emptyList())
+            PendingDeleteCheck(listOf(backedUp), emptyList())
 
         val outcome = verifier.verify(userId, setOf(backedUp.localUri, requeued.localUri, dropped.localUri))
 
