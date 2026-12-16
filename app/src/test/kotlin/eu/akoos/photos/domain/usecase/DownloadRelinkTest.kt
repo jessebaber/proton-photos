@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.DownloadPhotosUseCaseImpl
+
 import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
@@ -68,7 +70,7 @@ class DownloadRelinkTest {
     private lateinit var context: Context
     private lateinit var cloud: FakeDrivePhotoRepository
     private lateinit var syncRepo: SyncStateRepository
-    private lateinit var useCase: DownloadPhotosUseCase
+    private lateinit var useCase: DownloadPhotosUseCaseImpl
     private val userId = UserId("test-user")
     private val upserts = mutableListOf<SyncState>()
     private val originals = mutableMapOf<String, String?>()
@@ -86,7 +88,7 @@ class DownloadRelinkTest {
         coEvery { syncRepo.getByCloudId(any()) } returns null
         val linkDetails = mockk<eu.akoos.photos.data.repository.drive.LinkDetailHelpers>()
         coEvery { linkDetails.batchFetchLinkDetails(any(), any(), any()) } returns emptyMap()
-        useCase = DownloadPhotosUseCase(
+        useCase = DownloadPhotosUseCaseImpl(
             context = context,
             cloudRepo = cloud,
             syncStateRepo = syncRepo,

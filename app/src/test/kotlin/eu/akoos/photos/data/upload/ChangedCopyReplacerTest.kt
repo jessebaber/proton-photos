@@ -34,9 +34,9 @@ import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.PendingChangedCopy
 import eu.akoos.photos.domain.repository.SyncStateRepository
 import eu.akoos.photos.domain.usecase.CarryOverToReplacement
-import eu.akoos.photos.domain.usecase.CloudLinkCheck
+import eu.akoos.photos.data.usecase.CloudLinkCheck
 import eu.akoos.photos.domain.usecase.CloudPhotoReplacement
-import eu.akoos.photos.domain.usecase.DriveLinkFacts
+import eu.akoos.photos.data.usecase.DriveLinkFacts
 import eu.akoos.photos.domain.usecase.InMemoryChangedCopyReplaceStore
 import io.mockk.coEvery
 import io.mockk.coVerify

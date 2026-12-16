@@ -260,8 +260,8 @@ class GalleryDownloads @Inject constructor(
         // One thumbnail URI per photo so the Activity screen lists them individually.
         val transfer = GalleryDownloadTransfer(transferCenter, context, items, items.map(::thumbUriFor), cancelBatch)
         val journal = object : DownloadPhotosUseCase.RowJournal {
-            override fun opened(uri: Uri) = store.rowOpened(uri.toString())
-            override fun settled(uri: Uri) = store.rowSettled(uri.toString())
+            override fun opened(uri: String) = store.rowOpened(uri)
+            override fun settled(uri: String) = store.rowSettled(uri)
         }
         val result = try {
             if (items.isEmpty()) {
@@ -274,7 +274,7 @@ class GalleryDownloads @Inject constructor(
                     folderName = "", // empty = a photo in no album goes straight into DCIM/Camera
                     folderByLinkId = albumFolders(userId),
                     onSaved = store::markSaved,
-                    cancels = transfer.cancels,
+                    cancels = transfer.cancels?.let { c -> DownloadPhotosUseCase.ItemCancelRun(c::run) },
                     onItemState = transfer::onItemState,
                     onItemResult = store::markDone,
                     rowJournal = journal,

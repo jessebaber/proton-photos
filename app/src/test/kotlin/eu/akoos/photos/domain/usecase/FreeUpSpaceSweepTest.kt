@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.FreeUpSpaceUseCaseImpl
+import eu.akoos.photos.domain.usecase.FreeUpResult
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -72,7 +74,7 @@ class FreeUpSpaceSweepTest {
     private lateinit var linkDetailHelpers: LinkDetailHelpers
     private lateinit var resolver: ContentResolver
     private lateinit var localRepo: LocalMediaRepository
-    private lateinit var useCase: FreeUpSpaceUseCase
+    private lateinit var useCase: FreeUpSpaceUseCaseImpl
     private val unchecked = InMemoryFreeUpUncheckedStore()
     private val shortCopies = InMemoryShortCloudCopyStore()
     private val claimed = FakeClaimedSizes()
@@ -105,7 +107,7 @@ class FreeUpSpaceSweepTest {
         cloudRepo = mockk(relaxed = true)
         linkDetailHelpers = mockk(relaxed = true)
         localRepo = mockk(relaxed = true)
-        useCase = FreeUpSpaceUseCase(context, repo, cloudRepo, linkDetailHelpers, localRepo, unchecked, shortCopies, claimed)
+        useCase = FreeUpSpaceUseCaseImpl(context, repo, cloudRepo, linkDetailHelpers, localRepo, unchecked, shortCopies, claimed)
         // By default every device file is exactly what was backed up: its size, and the SHA-1 its row recorded.
         coEvery { localRepo.fileStamp(any()) } answers { deviceFile(firstArg(), sizeBytes = 1024L) }
         coEvery { localRepo.sha1(any()) } answers { "hash-" + firstArg<String>().substringAfterLast('/') }
@@ -133,7 +135,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         coVerify(exactly = 1) { repo.updateStatusAndDeleteLocal(rows[0].localUri, SyncStatus.CLOUD_ONLY) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(rows[1].localUri, any()) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(rows[2].localUri, any()) }
@@ -164,7 +166,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
     }
 
@@ -182,7 +184,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(120, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(120, (result as FreeUpResult.Done).freed)
         assertEquals(listOf("check 50", "check 50", "check 20"), events.filter { it.startsWith("check") })
         // check, its 50 deletes, the next check: no slice is deleted before its own check.
         val checks = events.withIndex().filter { it.value.startsWith("check") }.map { it.index }
@@ -223,7 +225,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(FreeUpSpaceUseCase.FreeUpResult.Done(freed = 1, skipped = 1), result)
+        assertEquals(FreeUpResult.Done(freed = 1, skipped = 1), result)
     }
 
     @Test
@@ -242,7 +244,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         coVerify(exactly = 0) { linkDetailHelpers.batchFetchLinkDetails(any(), any(), any(), any()) }
     }
 
@@ -257,7 +259,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(any(), any()) }
         coVerify {
@@ -277,7 +279,7 @@ class FreeUpSpaceSweepTest {
         val replaces = InMemoryChangedCopyReplaceStore()
         val context = mockk<Context>(relaxed = true)
         every { context.contentResolver } returns resolver
-        val replacing = FreeUpSpaceUseCase(
+        val replacing = FreeUpSpaceUseCaseImpl(
             context, repo, cloudRepo, linkDetailHelpers, localRepo, unchecked, shortCopies, claimed, replaces,
         )
         val row = eligible(1)
@@ -306,7 +308,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
         coVerify(exactly = 0) { repo.upsert(any(), any()) }
         coVerify(exactly = 0) { repo.markQueued(any(), any(), any()) }
@@ -327,7 +329,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
     }
 
     /** A row backed up from stripped bytes: its hash is the upload's, the original's is recorded beside it. */
@@ -343,7 +345,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         coVerify(exactly = 1) { repo.updateStatusAndDeleteLocal(row.localUri, SyncStatus.CLOUD_ONLY) }
     }
 
@@ -359,7 +361,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(any(), any()) }
         coVerify {
@@ -410,7 +412,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.verifyAndReclaim(userId, useCase.candidates(userId, Long.MAX_VALUE))
 
-        assertEquals(FreeUpSpaceUseCase.FreeUpResult.Done(freed = 0, unchecked = 1), result)
+        assertEquals(FreeUpResult.Done(freed = 0, unchecked = 1), result)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
         coVerify(exactly = 0) { repo.upsert(any(), any()) }
         coVerify(exactly = 0) { repo.markQueued(any(), any(), any()) }
@@ -456,7 +458,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.verifyAndReclaim(userId, listOf(row))
 
-        assertEquals("written after the backup, so it goes up again", FreeUpSpaceUseCase.FreeUpResult.Done(0), result)
+        assertEquals("written after the backup, so it goes up again", FreeUpResult.Done(0), result)
         coVerify { repo.markQueued(row.localUri, QueueSource.MANUAL, any()) }
     }
 
@@ -471,7 +473,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(FreeUpSpaceUseCase.FreeUpResult.Done(0), result)
+        assertEquals(FreeUpResult.Done(0), result)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
         coVerify { repo.markQueued(row.localUri, QueueSource.MANUAL, any()) }
         assertTrue("never left in the list unchecked", unchecked.entries.isEmpty())
@@ -487,7 +489,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(FreeUpSpaceUseCase.FreeUpResult.Done(freed = 0, unchecked = 1), result)
+        assertEquals(FreeUpResult.Done(freed = 0, unchecked = 1), result)
         assertTrue(unchecked.entries.isEmpty())
         assertEquals(listOf(row), useCase.candidates(userId, Long.MAX_VALUE))
     }
@@ -525,7 +527,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         verify(exactly = 0) { resolver.delete(any(), any(), any()) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(any(), any()) }
         assertEquals(setOf("cloud-1"), shortCopies.ids)
@@ -551,7 +553,7 @@ class FreeUpSpaceSweepTest {
         assertTrue(useCase.candidates(userId, Long.MAX_VALUE).isEmpty())
         val result = useCase.verifyAndReclaim(userId, listOf(row))
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(any(), any()) }
         coVerify { repo.markQueued(row.localUri, QueueSource.MANUAL, any()) }
     }
@@ -565,7 +567,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         assertTrue(shortCopies.ids.isEmpty())
     }
 
@@ -580,7 +582,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         assertTrue(shortCopies.ids.isEmpty())
     }
 
@@ -608,7 +610,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         coVerify(exactly = 1) { repo.updateStatusAndDeleteLocal(plain.localUri, SyncStatus.CLOUD_ONLY) }
         coVerify(exactly = 0) { repo.updateStatusAndDeleteLocal(edit.localUri, any()) }
         assertEquals(setOf("cloud-1"), shortCopies.ids)
@@ -629,7 +631,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         assertTrue(shortCopies.ids.isEmpty())
     }
 
@@ -682,7 +684,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(1, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(1, (result as FreeUpResult.Done).freed)
         coVerify(exactly = 1) { repo.updateStatusAndDeleteLocal(whole.localUri, SyncStatus.CLOUD_ONLY) }
         assertEquals(setOf("cloud-1"), shortCopies.ids)
         // The routine check reads only the listing's cached XAttr.
@@ -752,7 +754,7 @@ class FreeUpSpaceSweepTest {
 
         val result = useCase.sweepConfirmed(userId, Long.MAX_VALUE)
 
-        assertEquals(0, (result as FreeUpSpaceUseCase.FreeUpResult.Done).freed)
+        assertEquals(0, (result as FreeUpResult.Done).freed)
         assertEquals(setOf("cloud-1"), shortCopies.ids)
         assertEquals(
             DriveCopyXAttr("armored", "nk", "np", "root", volumeId),

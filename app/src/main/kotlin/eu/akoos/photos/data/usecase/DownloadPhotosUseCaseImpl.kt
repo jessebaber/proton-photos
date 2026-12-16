@@ -20,7 +20,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package eu.akoos.photos.domain.usecase
+package eu.akoos.photos.data.usecase
+
+import eu.akoos.photos.domain.usecase.DownloadPhotosUseCase
 
 import android.content.ContentValues
 import android.content.Context
@@ -41,7 +43,6 @@ import eu.akoos.photos.data.preferences.SettingsKeys
 import eu.akoos.photos.data.preferences.settingsDataStore
 import eu.akoos.photos.data.repository.PhotoLocationResolver
 import eu.akoos.photos.data.repository.drive.LinkDetailHelpers
-import eu.akoos.photos.data.transfer.ItemCancels
 import eu.akoos.photos.data.transfer.ItemCommitPoint
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.SyncStateRepository
@@ -72,30 +73,18 @@ private const val TAG = "DownloadPhotos"
 private const val DOWNLOAD_PARALLELISM = 6
 
 @Singleton
-class DownloadPhotosUseCase @Inject constructor(
+class DownloadPhotosUseCaseImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cloudRepo: DrivePhotoRepository,
     private val syncStateRepo: SyncStateRepository,
     private val linkDetailHelpers: LinkDetailHelpers,
     private val locationResolver: PhotoLocationResolver,
-) {
-    /** [done] counts every finished photo (saved, skipped or failed); [total] leaves out the photos the
-     *  user cancelled on their own, which [cancelled] counts. */
-    data class Progress(val done: Int, val total: Int, val failed: Int, val skipped: Int = 0, val cancelled: Int = 0)
-
-    /** How one photo of [downloadGalleryItems] ended, reported once it is over. A photo stopped by the
-     *  whole batch going away gets none, so a batch picked up again knows to fetch it. */
-    enum class ItemResult { SAVED, SKIPPED, FAILED, CANCELLED }
-
-    /**
-     * Told about each gallery row a save opens and when it is settled (published as a whole photo, or
-     * removed). A row opened and never settled was cut off part-way, by the app process ending, and is
-     * not a photo: whoever keeps the journal removes it before the batch goes on.
-     */
-    interface RowJournal {
-        fun opened(uri: Uri)
-        fun settled(uri: Uri)
+) : DownloadPhotosUseCase {
+    companion object {
+        private const val MAX_SAME_NAME_CANDIDATES = 8
     }
+
+
 
     /** Pre-resolved per-file metadata for a download set, keyed strictly by linkId. A linkId
      *  absent from a map means "not prefetched" — the downloader falls back to its per-file
@@ -148,17 +137,16 @@ class DownloadPhotosUseCase @Inject constructor(
      * Already-on-device photos are recognised globally (across all MediaStore folders) so
      * the same file is never downloaded twice; SyncState is linked to the existing URI.
      */
-    suspend fun downloadCloudPhotos(
-        userId: UserId,
-        photos: List<CloudPhoto>,
-        folderName: String,
-        folderByLinkId: Map<String, String> = emptyMap(),
-        onSaved: (String) -> Unit = {},
-        onProgress: suspend (Progress) -> Unit = {},
-    ): Progress = coroutineScope {
+    override suspend fun downloadCloudPhotos(
+        userId: UserId, 
+        photos: List<CloudPhoto>, 
+        folderName: String, 
+        folderByLinkId: Map<String,  String>, 
+        onSaved: (String) -> Unit, 
+        onProgress: suspend (DownloadPhotosUseCase.Progress) -> Unit): DownloadPhotosUseCase.Progress = coroutineScope {
         val done = AtomicInteger(0); val failed = AtomicInteger(0); val skipped = AtomicInteger(0)
         val gate = Semaphore(DOWNLOAD_PARALLELISM)
-        fun snapshot() = Progress(done.get() + skipped.get() + failed.get(), photos.size, failed.get(), skipped.get())
+        fun snapshot() = DownloadPhotosUseCase.Progress(done.get() + skipped.get() + failed.get(), photos.size, failed.get(), skipped.get())
         // Batch-prefetch the redundant per-file link details for the whole set in 50-chunks
         // BEFORE the fan-out, so each photo's download skips its own one-element batch round-trip.
         // Any entry missing here falls back to the per-file fetch inside the downloader, so the
@@ -238,22 +226,21 @@ class DownloadPhotosUseCase @Inject constructor(
      *  - **done**    — actually downloaded this run.
      *  - **failed**  — fetch/decrypt error.
      */
-    suspend fun downloadGalleryItems(
-        userId: UserId,
-        items: List<GalleryItem>,
-        folderName: String = "",
-        folderByLinkId: Map<String, String> = emptyMap(),
-        onSaved: (String) -> Unit = {},
-        /** Lets the caller stop one cloud photo, keyed by its linkId, while the rest carry on. */
-        cancels: ItemCancels? = null,
+    override suspend fun downloadGalleryItems(
+        userId: UserId, 
+        items: List<GalleryItem>, 
+        folderName: String, 
+        folderByLinkId: Map<String,  String>, 
+        onSaved: (String) -> Unit, 
+        /** Lets the caller stop one cloud photo,  keyed by its linkId,  while the rest carry on. */
+        cancels: DownloadPhotosUseCase.ItemCancelRun?, 
         /** Told when a cloud photo (by linkId) starts downloading (true) and when it is over (false). */
-        onItemState: (key: String, running: Boolean) -> Unit = { _, _ -> },
-        /** Told how each cloud photo (by linkId) ended, see [ItemResult]. */
-        onItemResult: (key: String, result: ItemResult) -> Unit = { _, _ -> },
-        /** Keeps the rows a save opens until they are settled, see [RowJournal]. */
-        rowJournal: RowJournal? = null,
-        onProgress: suspend (Progress) -> Unit = {},
-    ): Progress = coroutineScope {
+        onItemState: (key: String, running: Boolean) -> Unit, 
+        /** Told how each cloud photo (by linkId) ended,  see [DownloadPhotosUseCase.ItemResult]. */
+        onItemResult: (key: String, result: DownloadPhotosUseCase.ItemResult) -> Unit, 
+        /** Keeps the rows a save opens until they are settled,  see [RowJournal]. */
+        rowJournal: DownloadPhotosUseCase.RowJournal?, 
+        onProgress: suspend (DownloadPhotosUseCase.Progress) -> Unit): DownloadPhotosUseCase.Progress = coroutineScope {
         val cloudItems = items.filterIsInstance<GalleryItem.CloudOnly>().map { it.cloud }
         val alreadyOnDevice = items.count { it !is GalleryItem.CloudOnly }
         // CloudOnly items have no local twin by definition (the gallery merge would have paired
@@ -262,7 +249,7 @@ class DownloadPhotosUseCase @Inject constructor(
         val done = AtomicInteger(0); val failed = AtomicInteger(0); val skipped = AtomicInteger(alreadyOnDevice)
         val cancelled = AtomicInteger(0)
         val gate = Semaphore(DOWNLOAD_PARALLELISM)
-        fun snapshot() = Progress(
+        fun snapshot() = DownloadPhotosUseCase.Progress(
             done.get() + skipped.get() + failed.get(), items.size - cancelled.get(), failed.get(), skipped.get(),
             cancelled.get(),
         )
@@ -275,7 +262,7 @@ class DownloadPhotosUseCase @Inject constructor(
             async {
                 gate.withPermit {
                     var started = false
-                    var result: ItemResult? = null
+                    var result: DownloadPhotosUseCase.ItemResult? = null
                     val body: suspend () -> Unit = {
                         started = true
                         onItemState(photo.linkId, true)
@@ -285,7 +272,7 @@ class DownloadPhotosUseCase @Inject constructor(
                             if (existing != null) {
                                 linkSyncState(userId, existing.uri, photo, existing.sizeBytes, existing.sha1)
                                 skipped.incrementAndGet()
-                                result = ItemResult.SKIPPED
+                                result = DownloadPhotosUseCase.ItemResult.SKIPPED
                                 Log.d(TAG, "Already on device, skipped: ${photo.displayName}")
                             } else {
                                 // Per-photo override beats the default folder. Album-bound photos land in
@@ -327,17 +314,17 @@ class DownloadPhotosUseCase @Inject constructor(
                                     linkSyncState(userId, saved.uri, photo, saved.sizeBytes, saved.sha1)
                                     onSaved(saved.uri.toString())
                                     done.incrementAndGet()
-                                    result = ItemResult.SAVED
+                                    result = DownloadPhotosUseCase.ItemResult.SAVED
                                 } else {
                                     failed.incrementAndGet()
-                                    result = ItemResult.FAILED
+                                    result = DownloadPhotosUseCase.ItemResult.FAILED
                                 }
                             }
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
                             Log.w(TAG, "Failed to download ${photo.displayName}: ${e.message}")
                             failed.incrementAndGet()
-                            result = ItemResult.FAILED
+                            result = DownloadPhotosUseCase.ItemResult.FAILED
                         }
                     }
                     val stopped = if (cancels != null) cancels.run(photo.linkId, body) else { body(); false }
@@ -347,7 +334,7 @@ class DownloadPhotosUseCase @Inject constructor(
                         if (started) runCatching { cloudRepo.discardPartialDownload(photo) }
                         Log.d(TAG, "Download of ${photo.linkId} cancelled by the user")
                     }
-                    (if (stopped) ItemResult.CANCELLED else result)?.let { onItemResult(photo.linkId, it) }
+                    (if (stopped) DownloadPhotosUseCase.ItemResult.CANCELLED else result)?.let { onItemResult(photo.linkId, it) }
                     onItemState(photo.linkId, false)
                     onProgress(snapshot())
                 }
@@ -556,7 +543,7 @@ class DownloadPhotosUseCase @Inject constructor(
         folder: String,
         captureTimeSeconds: Long = 0L,
         gps: Pair<Double, Double>? = null,
-        rowJournal: RowJournal? = null,
+        rowJournal: DownloadPhotosUseCase.RowJournal? = null,
         driveHash: String? = null,
     ): SavedCopy? {
         // Never writes a local encrypted file's bytes into the gallery as the photo.
@@ -578,14 +565,14 @@ class DownloadPhotosUseCase @Inject constructor(
             Log.d(TAG, "Skipped duplicate: $displayName already in MediaStore")
             return existing
         }
-        if (shouldStampExifDate(mimeType, captureTimeSeconds)) {
+        if (DownloadPhotosUseCase.shouldStampExifDate(mimeType, captureTimeSeconds)) {
             ExifHelper.stampDateTakenIfMissing(file, captureTimeSeconds * 1000L)
         }
         // Carry the photo's known location onto the exported file, alongside the date stamp and BEFORE
         // MediaStore publishes it, for the same writable image formats. [gps] is null whenever the app
         // holds no coordinates for this photo (a photo uploaded with GPS stripped has none), so a
         // location is never invented; best-effort, so a failed write still leaves a valid file.
-        if (shouldWriteExifGps(mimeType, gps != null)) {
+        if (DownloadPhotosUseCase.shouldWriteExifGps(mimeType, gps != null)) {
             gps?.let { ExifHelper.writeGpsLocation(file, it.first, it.second) }
         }
         // Same problem for videos: MediaStore derives DATE_TAKEN from the mp4 mvhd on scan, and a
@@ -645,8 +632,8 @@ class DownloadPhotosUseCase @Inject constructor(
         } else {
             0L
         }
-        val dateTakenMs: Long? = dateTakenColumnMs(effectiveCaptureSeconds)
-        val dateModifiedMs = downloadTimestampMs(captureTimeSeconds, file.lastModified())
+        val dateTakenMs: Long? = DownloadPhotosUseCase.dateTakenColumnMs(effectiveCaptureSeconds)
+        val dateModifiedMs = DownloadPhotosUseCase.downloadTimestampMs(captureTimeSeconds, file.lastModified())
             .takeIf { it > 0L } ?: System.currentTimeMillis()
 
         // Privacy-safe breadcrumb (no name, path, or actual date) so a shared diagnostics log shows why
@@ -692,7 +679,7 @@ class DownloadPhotosUseCase @Inject constructor(
         // download's commit point: a cancel that came first removes the row instead.
         var published = false
         return try {
-            rowJournal?.opened(uri)
+            rowJournal?.opened(uri.toString())
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 file.inputStream().use { it.copyTo(out) }
             } ?: throw IOException("openOutputStream returned null for $uri")
@@ -772,7 +759,7 @@ class DownloadPhotosUseCase @Inject constructor(
             null
         } finally {
             // Published or removed, the row is settled either way; only a cut-off process leaves it open.
-            rowJournal?.settled(uri)
+            rowJournal?.settled(uri.toString())
         }
     }
 
@@ -783,38 +770,4 @@ class DownloadPhotosUseCase @Inject constructor(
      */
     private class SavedCopy(val uri: Uri, val sizeBytes: Long, val sha1: String?)
 
-    companion object {
-        /** How many gallery files of one name and size are hashed to find the photo among them. */
-        private const val MAX_SAME_NAME_CANDIDATES = 8
-
-        /**
-         * The DATE_TAKEN / DATE_MODIFIED timestamp (ms) a download stamps: the real capture time when
-         * known ([captureTimeSeconds] > 0, promoted from seconds), else the file's last-modified time
-         * ([fileLastModifiedMs], the decrypt-time stamp on disk). Returns a non-positive value only when
-         * both inputs are non-positive, which the caller maps to "now". Pure, so a plain JVM test pins it.
-         */
-        internal fun downloadTimestampMs(captureTimeSeconds: Long, fileLastModifiedMs: Long): Long =
-            if (captureTimeSeconds > 0L) captureTimeSeconds * 1000L else fileLastModifiedMs
-
-        /**
-         * The value to put in the DATE_TAKEN column, or null to leave the column UNSET. Only a known
-         * capture time (> 0) is written; when it is unknown the column is omitted so the media scanner
-         * derives DATE_TAKEN from the file's embedded EXIF / mvhd date instead. Forcing the column to the
-         * download moment (as a fallback) overrides that embedded date on scanners that treat the column
-         * as authoritative (stock AOSP, e.g. Pixel / GrapheneOS), which is what lands a downloaded photo
-         * at "today" there while it looks correct on OEM builds that re-read the file. Pure, JVM-testable.
-         */
-        internal fun dateTakenColumnMs(captureTimeSeconds: Long): Long? =
-            if (captureTimeSeconds > 0L) captureTimeSeconds * 1000L else null
-
-        /** True when the capture-date EXIF stamp applies: a real capture time on a writable image mime.
-         *  A non-image / unwritable container keeps only the MediaStore column date. Pure. */
-        internal fun shouldStampExifDate(mimeType: String, captureTimeSeconds: Long): Boolean =
-            captureTimeSeconds > 0L && isExifWritableImageMime(mimeType)
-
-        /** True when GPS EXIF should be written: real coordinates exist AND the container is a writable
-         *  image mime. Never true without coordinates, so a location is never invented. Pure. */
-        internal fun shouldWriteExifGps(mimeType: String, hasCoordinates: Boolean): Boolean =
-            hasCoordinates && isExifWritableImageMime(mimeType)
-    }
 }

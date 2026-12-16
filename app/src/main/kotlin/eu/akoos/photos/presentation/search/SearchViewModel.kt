@@ -24,6 +24,8 @@
 
 package eu.akoos.photos.presentation.search
 
+import android.app.PendingIntent
+
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri

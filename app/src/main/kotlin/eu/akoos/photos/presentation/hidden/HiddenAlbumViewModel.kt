@@ -22,6 +22,9 @@
 
 package eu.akoos.photos.presentation.hidden
 
+import android.app.PendingIntent
+
+import eu.akoos.photos.domain.usecase.DeletePhotoResult
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
@@ -216,7 +219,7 @@ class HiddenAlbumViewModel @Inject constructor(
     private val cloudTrashService: eu.akoos.photos.data.repository.drive.CloudTrashService,
     private val galleryDownloads: eu.akoos.photos.presentation.common.GalleryDownloads,
     private val offlineStore: eu.akoos.photos.data.offline.OfflineStorageManager,
-    private val deletePhoto: eu.akoos.photos.domain.usecase.DeletePhotoUseCase,
+    private val deletePhoto: eu.akoos.photos.domain.usecase.DeletePhotoUseCase<PendingIntent>,
     private val invalidateStrippedLocations: eu.akoos.photos.domain.usecase.InvalidateStrippedLocationsUseCase,
 ) : ViewModel() {
 
@@ -857,7 +860,7 @@ class HiddenAlbumViewModel @Inject constructor(
             val result = deletePhoto(
                 userId, photos.map { GalleryItem.CloudOnly(it) }, freeUpSpace = false, deleteFromCloud = true,
             )
-            if (result is eu.akoos.photos.domain.usecase.DeletePhotoUseCase.Result.CloudDeleteFailed) {
+            if (result is eu.akoos.photos.domain.usecase.DeletePhotoResult.CloudDeleteFailed) {
                 _messages.tryEmit(context.getString(R.string.viewer_delete_drive_failed))
             }
         }

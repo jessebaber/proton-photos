@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.presentation.common
 
+import android.app.PendingIntent
+
 import eu.akoos.photos.domain.entity.GalleryItem
 import eu.akoos.photos.domain.usecase.DeletePhotoUseCase
 
@@ -31,7 +33,7 @@ import eu.akoos.photos.domain.usecase.DeletePhotoUseCase
  * re-deriving the cloud/local/relink split inline. Returns null when nothing about the delete can be
  * reversed, which is also the signal not to raise the Undo bar at all.
  *
- * [items], [freeUpSpace] and [deleteFromCloud] are the same inputs [DeletePhotoUseCase] ran on, so the
+ * [items], [freeUpSpace] and [deleteFromCloud] are the same inputs [DeletePhotoUseCase<PendingIntent>] ran on, so the
  * cloud linkIds and device URIs produced here are exactly the set it trashed:
  * [DeletePhotoUseCase.computeDeleteTargets] is the shared decision. [localRecoverable] is the one fact
  * a pure function cannot see for itself: whether the device copies went to the Android 11+ system trash

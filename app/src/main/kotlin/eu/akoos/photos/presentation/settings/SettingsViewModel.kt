@@ -24,6 +24,7 @@
 
 package eu.akoos.photos.presentation.settings
 
+import android.app.PendingIntent
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
@@ -206,7 +207,7 @@ internal fun faceScanPausedRow(pauseSwitchOn: Boolean, state: FaceIndexingState)
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val workManager: WorkManager,
-    private val freeUpSpace: FreeUpSpaceUseCase,
+    private val freeUpSpace: FreeUpSpaceUseCase<PendingIntent>,
     private val accountManager: AccountManager,
     private val reconcile: ReconcileSyncStateUseCase,
     private val upload: UploadPendingUseCase,

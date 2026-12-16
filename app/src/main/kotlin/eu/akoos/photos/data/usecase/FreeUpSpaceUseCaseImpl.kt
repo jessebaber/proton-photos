@@ -20,7 +20,17 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package eu.akoos.photos.domain.usecase
+package eu.akoos.photos.data.usecase
+
+import eu.akoos.photos.domain.usecase.FreeUpResult
+import eu.akoos.photos.domain.usecase.FreeUpSpaceUseCase
+import eu.akoos.photos.domain.usecase.PendingDeleteCheck
+import eu.akoos.photos.domain.usecase.requeueChangedDeviceCopy
+import eu.akoos.photos.domain.usecase.EditorCopyVerdict
+import eu.akoos.photos.domain.usecase.driveCopyShortOf
+import eu.akoos.photos.domain.usecase.editorCopyVerdict
+import eu.akoos.photos.domain.usecase.isEditorCopyName
+import eu.akoos.photos.domain.usecase.maybeShortEditorCopy
 
 import android.app.PendingIntent
 import android.content.Context
@@ -46,7 +56,7 @@ import eu.akoos.photos.domain.repository.DriveCopyXAttr
 import eu.akoos.photos.domain.repository.ShortCloudCopyStore
 import javax.inject.Inject
 
-class FreeUpSpaceUseCase @Inject constructor(
+class FreeUpSpaceUseCaseImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val syncStateRepo: SyncStateRepository,
     private val cloudRepo: DrivePhotoRepository,
@@ -56,51 +66,13 @@ class FreeUpSpaceUseCase @Inject constructor(
     private val shortCopies: ShortCloudCopyStore = ShortCloudCopyStoreImpl(context),
     private val claimedSizes: DriveCopyClaimedSize? = null,
     private val changedCopies: eu.akoos.photos.domain.repository.ChangedCopyReplaceStore? = null,
-) {
-    /** What a device copy is, measured against the backup it is about to be deleted on. */
-    enum class DeviceCopyCheck {
-        /** The bytes are the ones backed up, or are on Drive as they are: safe to delete. */
-        UNCHANGED,
-
-        /** The file changed since its backup: kept, and queued to be backed up again. */
-        CHANGED,
-
-        /**
-         * Drive's copy holds fewer bytes than the device file it claims to be: kept, the Drive copy recorded
-         * as short ([ShortCloudCopyStore]) so nothing pairs with it again, and the file queued to be backed up
-         * again whole.
-         */
-        SHORT_ON_DRIVE,
-
-        /** The file could not be read just now: kept as it is, and checked again next run. */
-        UNREADABLE,
-
-        /**
-         * The file was read, but nothing tells whether it still holds what was backed up: kept, left
-         * out of the free-up list until the file changes ([FreeUpUncheckedStore]), and not backed up
-         * again, since that could put a second copy of the same photo on Drive.
-         */
-        UNCHECKED,
+) : FreeUpSpaceUseCase<PendingIntent> {
+    companion object {
+        private const val PROGRESS_STEP = 20
+        private const val ACTIVE_LINK_STATE = 1
     }
 
-    sealed class FreeUpResult {
-        /** [skipped] counts device copies this app could not delete itself on Android 10 and older,
-         *  where there is no system dialog to ask for them. [unchecked] counts the copies kept because
-         *  they could not be checked against their backup ([DeviceCopyCheck.UNREADABLE],
-         *  [DeviceCopyCheck.UNCHECKED]). */
-        data class Done(val freed: Int, val skipped: Int = 0, val unchecked: Int = 0) : FreeUpResult()
 
-        /** Android 11+: the system delete dialog must be shown for [localUris], at most
-         *  [DELETE_REQUEST_MAX_URIS] of them. [remaining] are the confirmed copies still waiting for a
-         *  dialog of their own, asked for through [consentFor] once this one is answered. [unchecked]
-         *  is as in [Done], for the copies checked so far. */
-        data class NeedsPermission(
-            val pendingIntent: PendingIntent,
-            val localUris: List<String>,
-            val remaining: List<SyncState> = emptyList(),
-            val unchecked: Int = 0,
-        ) : FreeUpResult()
-    }
 
     /** The rows a device check let through for deletion, and how many it kept unchecked. */
     private class Checked(
@@ -112,14 +84,6 @@ class FreeUpSpaceUseCase @Inject constructor(
         val unsettled: List<SyncState> = emptyList(),
     )
 
-    /** [confirmPendingDeletes]'s answer: the rows that may be deleted now, the ones kept because their
-     *  Drive copy is short, which are deleted once their whole backup is up, and the ones a later check
-     *  must look at again ([Checked.unsettled]). */
-    data class PendingDeleteCheck(
-        val deletable: List<SyncState>,
-        val afterWholeBackup: List<SyncState>,
-        val checkAgain: List<SyncState> = emptyList(),
-    )
 
     /**
      * Exactly the rows [invoke] would act on, for a caller that has to show the user what is about to
@@ -130,7 +94,7 @@ class FreeUpSpaceUseCase @Inject constructor(
      * Every row is `SYNCED`, so every photo in it has a Drive copy. That is what makes the backed-up
      * badge on each cell a check the user can make rather than a decoration.
      *
-     * A copy an earlier run kept unchecked ([DeviceCopyCheck.UNCHECKED]) stays out while its file is
+     * A copy an earlier run kept unchecked ([FreeUpSpaceUseCase.DeviceCopyCheck.UNCHECKED]) stays out while its file is
      * as it was then; one written since comes back to be checked again.
      *
      * Nothing the deletion check keeps whatever it measures is listed either: a copy linked by a name rule
@@ -139,13 +103,12 @@ class FreeUpSpaceUseCase @Inject constructor(
      * ([withoutUnprovenEditorCopies]). What only the deletion can tell (a file changed since its backup, a
      * Drive copy gone since) is still measured there.
      */
-    suspend fun candidates(
-        userId: UserId,
-        olderThanMs: Long,
-        protectDownloaded: Boolean = false,
-    ): List<SyncState> = withContext(Dispatchers.IO) {
+    override suspend fun candidates(
+        userId: UserId,  
+        olderThanMs: Long,  
+        protectDownloaded: Boolean, ): List<SyncState> = withContext(Dispatchers.IO) {
         val rows = syncStateRepo.getSyncedBefore(userId, olderThanMs)
-            .filter { isEligibleForReclamation(it, olderThanMs, protectDownloaded) }
+            .filter { FreeUpSpaceUseCase.isEligibleForReclamation(it, olderThanMs, protectDownloaded) }
         val keptIds = if (rows.isEmpty()) emptySet() else shortCopies.all() + shortCopies.unverifiable()
         withoutUnprovenEditorCopies(
             withoutUnchecked(rows.filter { it.linkBasis == LinkBasis.PROVEN && it.cloudFileId !in keptIds }),
@@ -218,10 +181,9 @@ class FreeUpSpaceUseCase @Inject constructor(
      * all-trashed answer. So does any other failed batch apart from a server answer that the link
      * does not exist, which only drops that link.
      */
-    suspend fun verifyActiveBackups(
-        userId: UserId,
-        candidates: List<SyncState>,
-    ): List<SyncState> = withContext(Dispatchers.IO) {
+    override suspend fun verifyActiveBackups(
+        userId: UserId,  
+        candidates: List<SyncState>, ): List<SyncState> = withContext(Dispatchers.IO) {
         if (candidates.none { !it.cloudFileId.isNullOrBlank() }) return@withContext emptyList<SyncState>()
         confirmActive(userId, cloudRepo.getVolumeId(userId), candidates).map { it.first }
     }
@@ -232,7 +194,7 @@ class FreeUpSpaceUseCase @Inject constructor(
      * A file changed since its backup is kept and queued to be backed up again; one that cannot be
      * measured is kept. A failed Drive lookup throws, as in [verifyActiveBackups].
      */
-    suspend fun confirmForDeletion(userId: UserId, rows: List<SyncState>): List<SyncState> =
+    override suspend fun confirmForDeletion(userId: UserId,   rows: List<SyncState>): List<SyncState> =
         withContext(Dispatchers.IO) {
             checkedForDeletion(userId, rows).deletable
         }
@@ -241,7 +203,7 @@ class FreeUpSpaceUseCase @Inject constructor(
      * [confirmForDeletion] for the pending delete queue: also names the rows kept because their Drive copy
      * is short, so the queue can delete them once their whole backup is up.
      */
-    suspend fun confirmPendingDeletes(userId: UserId, rows: List<SyncState>): PendingDeleteCheck =
+    override suspend fun confirmPendingDeletes(userId: UserId,   rows: List<SyncState>): PendingDeleteCheck =
         withContext(Dispatchers.IO) {
             val checked = checkedForDeletion(userId, rows)
             PendingDeleteCheck(checked.deletable, checked.short, checked.unsettled)
@@ -287,16 +249,16 @@ class FreeUpSpaceUseCase @Inject constructor(
         }
         val deletable = confirmed.mapNotNull { (row, link) ->
             when (checkDeviceCopy(userId, volumeId, row, link, shortIds, unverifiableIds, editorLookSince, unsettled)) {
-                DeviceCopyCheck.UNCHANGED -> row
-                DeviceCopyCheck.UNREADABLE, DeviceCopyCheck.UNCHECKED -> {
+                FreeUpSpaceUseCase.DeviceCopyCheck.UNCHANGED -> row
+                FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE, FreeUpSpaceUseCase.DeviceCopyCheck.UNCHECKED -> {
                     unchecked++
                     null
                 }
-                DeviceCopyCheck.SHORT_ON_DRIVE -> {
+                FreeUpSpaceUseCase.DeviceCopyCheck.SHORT_ON_DRIVE -> {
                     short += row
                     null
                 }
-                DeviceCopyCheck.CHANGED -> null
+                FreeUpSpaceUseCase.DeviceCopyCheck.CHANGED -> null
             }
         }
         return Checked(deletable, unchecked, short, unsettled)
@@ -332,17 +294,17 @@ class FreeUpSpaceUseCase @Inject constructor(
         unverifiableIds: Set<String>,
         editorLookSince: Long?,
         unsettled: MutableList<SyncState>,
-    ): DeviceCopyCheck {
+    ): FreeUpSpaceUseCase.DeviceCopyCheck {
         keptForNameLink(row)?.let { return it }
-        val stamp = localRepo.fileStamp(row.localUri) ?: return DeviceCopyCheck.UNREADABLE
-        val sha1 = localRepo.sha1(row.localUri) ?: return DeviceCopyCheck.UNREADABLE
+        val stamp = localRepo.fileStamp(row.localUri) ?: return FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE
+        val sha1 = localRepo.sha1(row.localUri) ?: return FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE
         val linkId = row.cloudFileId
         val driveHash = link.photo?.contentHash
         val onDrive = !driveHash.isNullOrEmpty() && cloudRepo.cloudContentHash(sha1) == driveHash
         var keptForGood = linkId != null && linkId in unverifiableIds
         var driveShort = linkId != null && linkId in shortIds
         if (!keptForGood && !driveShort && editorLookSince != null && linkId != null) {
-            val file = localRepo.queryByUri(row.localUri) ?: return DeviceCopyCheck.UNREADABLE
+            val file = localRepo.queryByUri(row.localUri) ?: return FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE
             if (maybeShortEditorCopy(row, file.displayName, file.mimeType, editorLookSince)) {
                 val claimed = claimedSizes?.claimedSize(userId, linkId, fetchIfUncached = true, fresh = link.freshXAttr(volumeId))
                 when (editorCopyVerdict(row, claimed, sha1, stamp.sizeBytes)) {
@@ -354,7 +316,7 @@ class FreeUpSpaceUseCase @Inject constructor(
                     }
                     EditorCopyVerdict.UNRESOLVED -> {
                         unsettled += row
-                        return DeviceCopyCheck.UNREADABLE
+                        return FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE
                     }
                 }
             }
@@ -366,26 +328,26 @@ class FreeUpSpaceUseCase @Inject constructor(
         // The name is read only for a file whose bytes nothing recorded proves on Drive.
         val editorCopy = !keptForGood && !driveShort && !onDrive && row.originalHash.isNullOrEmpty() &&
             !sha1.equals(row.localHash, ignoreCase = true) &&
-            isEditorCopyName(localRepo.queryByUri(row.localUri)?.displayName ?: return DeviceCopyCheck.UNREADABLE)
+            isEditorCopyName(localRepo.queryByUri(row.localUri)?.displayName ?: return FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE)
         val verdict = if (keptForGood) {
-            DeviceCopyCheck.UNCHECKED
+            FreeUpSpaceUseCase.DeviceCopyCheck.UNCHECKED
         } else {
-            deviceCopyVerdict(row, stamp.sizeBytes, stamp.modifiedSec, sha1, onDrive, driveHash, driveShort, editorCopy)
+            FreeUpSpaceUseCase.deviceCopyVerdict(row, stamp.sizeBytes, stamp.modifiedSec, sha1, onDrive, driveHash, driveShort, editorCopy)
         }
         try {
             when (verdict) {
-                DeviceCopyCheck.CHANGED ->
+                FreeUpSpaceUseCase.DeviceCopyCheck.CHANGED ->
                     syncStateRepo.requeueChangedDeviceCopy(userId, row, sha1, stamp.sizeBytes, changedCopies, shortIds)
-                DeviceCopyCheck.SHORT_ON_DRIVE -> {
+                FreeUpSpaceUseCase.DeviceCopyCheck.SHORT_ON_DRIVE -> {
                     if (linkId != null) {
                         shortCopies.add(listOf(linkId))
                         shortCopies.addReplacement(row.localUri, linkId)
                     }
                     syncStateRepo.requeueChangedDeviceCopy(userId, row, sha1, stamp.sizeBytes)
                 }
-                DeviceCopyCheck.UNCHECKED ->
+                FreeUpSpaceUseCase.DeviceCopyCheck.UNCHECKED ->
                     uncheckedStore.mark(row.localUri, FreeUpUncheckedStore.Kept(stamp, uncheckedRowKey(row)))
-                DeviceCopyCheck.UNCHANGED, DeviceCopyCheck.UNREADABLE -> Unit
+                FreeUpSpaceUseCase.DeviceCopyCheck.UNCHANGED, FreeUpSpaceUseCase.DeviceCopyCheck.UNREADABLE -> Unit
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -402,7 +364,7 @@ class FreeUpSpaceUseCase @Inject constructor(
      * stays out of the list until the file or its row changes. Null for a proven link, which is checked
      * as usual.
      */
-    private suspend fun keptForNameLink(row: SyncState): DeviceCopyCheck? {
+    private suspend fun keptForNameLink(row: SyncState): FreeUpSpaceUseCase.DeviceCopyCheck? {
         if (row.linkBasis == LinkBasis.PROVEN) return null
         try {
             localRepo.fileStamp(row.localUri)?.let { stamp ->
@@ -413,7 +375,7 @@ class FreeUpSpaceUseCase @Inject constructor(
         } catch (_: Exception) {
             // The file stays on the device either way; the next run keeps it again.
         }
-        return DeviceCopyCheck.UNCHECKED
+        return FreeUpSpaceUseCase.DeviceCopyCheck.UNCHECKED
     }
 
     /**
@@ -427,12 +389,11 @@ class FreeUpSpaceUseCase @Inject constructor(
      * Selects the candidates and reclaims them in one call, with no cloud check. A caller that deletes
      * on a schedule uses [sweepConfirmed]; the manual button runs [verifyAndReclaim] itself.
      */
-    suspend operator fun invoke(
-        userId: UserId,
-        olderThanMs: Long,
-        protectDownloaded: Boolean = false,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): FreeUpResult =
+    override suspend operator fun invoke(
+        userId: UserId,  
+        olderThanMs: Long,  
+        protectDownloaded: Boolean,  
+        onProgress: (done: Int, total: Int) -> Unit, ): FreeUpResult<PendingIntent> =
         reclaimCandidates(candidates(userId, olderThanMs, protectDownloaded), onProgress)
 
     /**
@@ -444,25 +405,23 @@ class FreeUpSpaceUseCase @Inject constructor(
      * a photo already gone from Drive can still read SYNCED, and its device copy would be the last
      * one. A lookup that fails throws, so a batch that could not be confirmed deletes nothing.
      */
-    suspend fun sweepConfirmed(
-        userId: UserId,
-        olderThanMs: Long,
-        protectDownloaded: Boolean = false,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): FreeUpResult = verifyAndReclaim(userId, candidates(userId, olderThanMs, protectDownloaded), onProgress)
+    override suspend fun sweepConfirmed(
+        userId: UserId,  
+        olderThanMs: Long,  
+        protectDownloaded: Boolean,  
+        onProgress: (done: Int, total: Int) -> Unit, ): FreeUpResult<PendingIntent> = verifyAndReclaim(userId, candidates(userId, olderThanMs, protectDownloaded), onProgress)
 
     /**
-     * Confirms [candidates] against Drive and deletes them a slice of [VERIFY_CHUNK] at a time, each
+     * Confirms [candidates] against Drive and deletes them a slice of [FreeUpSpaceUseCase.VERIFY_CHUNK] at a time, each
      * slice right after its own check, so no copy is deleted on an answer minutes old. A slice whose
      * check throws stops the run there: what earlier slices freed stays freed, nothing past it is
      * touched. Copies this app may not delete itself are gathered for the system dialog
      * ([consentFor]), checked again just before it.
      */
-    suspend fun verifyAndReclaim(
-        userId: UserId,
-        candidates: List<SyncState>,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): FreeUpResult = withContext(Dispatchers.IO) {
+    override suspend fun verifyAndReclaim(
+        userId: UserId,  
+        candidates: List<SyncState>,  
+        onProgress: (done: Int, total: Int) -> Unit, ): FreeUpResult<PendingIntent> = withContext(Dispatchers.IO) {
         val total = candidates.size
         onProgress(0, total)
         if (candidates.isEmpty()) return@withContext FreeUpResult.Done(0)
@@ -471,7 +430,7 @@ class FreeUpSpaceUseCase @Inject constructor(
         var unchecked = 0
         val needsDialog = mutableListOf<SyncState>()
         var done = 0
-        for (slice in candidates.chunked(VERIFY_CHUNK)) {
+        for (slice in candidates.chunked(FreeUpSpaceUseCase.VERIFY_CHUNK)) {
             val checked = confirmUnchanged(userId, volumeId, confirmActive(userId, volumeId, slice))
             unchecked += checked.unchecked
             for (row in checked.deletable) {
@@ -486,7 +445,7 @@ class FreeUpSpaceUseCase @Inject constructor(
     /**
      * The system delete dialog for [rows], which this app could not delete itself: checked against
      * Drive once more, since the dialog can come long after the sweep, and capped at
-     * [DELETE_REQUEST_MAX_URIS] per dialog, the most one request may carry. [freed] is what the
+     * [FreeUpSpaceUseCase.DELETE_REQUEST_MAX_URIS] per dialog, the most one request may carry. [freed] is what the
      * caller already reclaimed, reported back when no dialog is needed. Below Android 11 there is no
      * dialog, so the rows are reported as skipped and stay on the device.
      *
@@ -495,13 +454,12 @@ class FreeUpSpaceUseCase @Inject constructor(
      * later dialog are measured when that dialog comes. [unchecked] is what the caller already kept
      * unchecked, reported back together with what this check keeps.
      */
-    suspend fun consentFor(
-        userId: UserId,
-        rows: List<SyncState>,
-        freed: Int = 0,
-        deviceChecked: Boolean = false,
-        unchecked: Int = 0,
-    ): FreeUpResult =
+    override suspend fun consentFor(
+        userId: UserId,  
+        rows: List<SyncState>,  
+        freed: Int,  
+        deviceChecked: Boolean,  
+        unchecked: Int, ): FreeUpResult<PendingIntent> =
         withContext(Dispatchers.IO) {
             if (rows.isEmpty()) return@withContext FreeUpResult.Done(freed, unchecked = unchecked)
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -512,7 +470,7 @@ class FreeUpSpaceUseCase @Inject constructor(
             var rest = rows
             // A dialog's worth that comes back empty after the checks moves on to the next one.
             while (batch.isEmpty() && rest.isNotEmpty()) {
-                val (first, later) = splitForConsent(rest)
+                val (first, later) = FreeUpSpaceUseCase.splitForConsent(rest)
                 batch = if (deviceChecked) {
                     verifyActiveBackups(userId, first)
                 } else {
@@ -557,10 +515,9 @@ class FreeUpSpaceUseCase @Inject constructor(
      * thread: the deletes still land, while the UI cannot repaint, which reads as a spinner that
      * never stops. The scheduled run never showed it because a CoroutineWorker is already off-main.
      */
-    suspend fun reclaimCandidates(
-        candidates: List<SyncState>,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): FreeUpResult = withContext(Dispatchers.IO) {
+    override suspend fun reclaimCandidates(
+        candidates: List<SyncState>,  
+        onProgress: (done: Int, total: Int) -> Unit, ): FreeUpResult<PendingIntent> = withContext(Dispatchers.IO) {
         var freed = 0
         val needsDialog = mutableListOf<SyncState>()
         val total = candidates.size
@@ -578,154 +535,13 @@ class FreeUpSpaceUseCase @Inject constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return@withContext FreeUpResult.Done(freed, skipped = needsDialog.size)
         }
-        val (batch, rest) = splitForConsent(needsDialog)
+        val (batch, rest) = FreeUpSpaceUseCase.splitForConsent(needsDialog)
         val pi = runCatching {
             MediaStore.createDeleteRequest(context.contentResolver, batch.map { Uri.parse(it.localUri) })
         }.getOrNull() ?: return@withContext FreeUpResult.Done(freed)
         FreeUpResult.NeedsPermission(pi, batch.map { it.localUri }, rest)
     }
 
-    companion object {
-        /** How many photos pass between progress reports. One report per photo would repaint the
-         *  screen thousands of times for a number the user reads as it moves. */
-        private const val PROGRESS_STEP = 20
-
-        /** Link.State the batch link-details endpoint returns for a link that exists and is not
-         *  trashed. Any other value (or an absent link) means the cloud copy is not confirmed. */
-        private const val ACTIVE_LINK_STATE = 1
-
-        /** Candidates checked against Drive at a time, each slice deleted right after its check. */
-        const val VERIFY_CHUNK = 50
-
-        /** The most URIs one system delete request may carry (Android caps it); a larger set is asked
-         *  for in several dialogs. */
-        const val DELETE_REQUEST_MAX_URIS = 2_000
-
-        /** [rows] split into the first system dialog's worth, in order, and the rest. Pure. */
-        fun <T> splitForConsent(rows: List<T>, max: Int = DELETE_REQUEST_MAX_URIS): Pair<List<T>, List<T>> =
-            rows.take(max) to rows.drop(max)
-
-        /** DATE_MODIFIED is in whole seconds while the backup stamp is in milliseconds. */
-        private const val MODIFIED_SLACK_MS = 2_000L
-
-        /** How long before its row was linked a download's copy may have been written: the save and the
-         *  link run back to back, a large video's copy included. */
-        private const val LINKED_WRITE_WINDOW_MS = 10 * 60_000L
-
-        /**
-         * Whether a device copy still holds what was backed up, from what was measured of it: its size
-         * [deviceSizeBytes] and DATE_MODIFIED [deviceModifiedSec] (0 when the device keeps none), its
-         * SHA-1 [deviceSha1] (null when it could not be read), whether those bytes are on Drive as they
-         * are [deviceOnDrive], and the Drive copy's content hash [driveHash]. Pure.
-         *
-         * A wrong CHANGED puts a second copy of the photo on Drive and a wrong UNCHANGED deletes the only
-         * copy of an edit, so CHANGED needs evidence of a write, and a copy that cannot be told apart is
-         * UNCHECKED: kept, and neither deleted nor backed up again.
-         *
-         * In order:
-         * - bytes that could not be read are UNREADABLE;
-         * - a Drive copy that holds fewer bytes than the device file it claims to be ([driveShort]) is
-         *   SHORT_ON_DRIVE, whatever the hashes say: the device copy may be the only whole one;
-         * - bytes Drive holds as they are are UNCHANGED, and so are bytes with the hash the row recorded,
-         *   on a row from before device bytes were recorded only when written as the row was stamped;
-         * - a Drive copy whose content hash is no longer the one paired is UNCHECKED: the device copy may
-         *   be the only one of what was backed up;
-         * - a row that recorded what the device file held ([SyncState.originalHash]: as the backup read
-         *   it, or as this app last wrote it itself) is decided by that alone;
-         * - a copy the photo editor saved ([editorCopy]) is UNCHECKED: its backup is the editor's own upload
-         *   of a second encoding of the edit, which may hold other bytes (another format, other metadata),
-         *   so neither size nor time tells that Drive holds these;
-         * - otherwise the row's hash may be that of rewritten upload bytes, so size and modified time
-         *   decide: a file written after the backup is CHANGED. At a size other than the recorded one it is
-         *   CHANGED for an uploaded row, which records the device size, and UNCHECKED for a download, whose
-         *   row recorded the Drive size before the app stamped a date or place into the saved copy. At the
-         *   recorded size, written before the backup, it is UNCHANGED, except that a download row with no
-         *   recorded bytes is UNCHANGED only when its file was written just before the row was linked: an
-         *   older version linked a gallery file it found by name and size alone, which can be a different
-         *   photo. No size to compare, or no modified time to tell the same size apart by, is UNCHECKED.
-         */
-        fun deviceCopyVerdict(
-            row: SyncState,
-            deviceSizeBytes: Long,
-            deviceModifiedSec: Long,
-            deviceSha1: String?,
-            deviceOnDrive: Boolean,
-            driveHash: String?,
-            driveShort: Boolean = false,
-            editorCopy: Boolean = false,
-        ): DeviceCopyCheck {
-            if (deviceSha1 == null) return DeviceCopyCheck.UNREADABLE
-            if (driveShort) return DeviceCopyCheck.SHORT_ON_DRIVE
-            if (deviceOnDrive) return DeviceCopyCheck.UNCHANGED
-            val pairedHash = row.cloudHash
-            if (!pairedHash.isNullOrEmpty() && !driveHash.isNullOrEmpty() && pairedHash != driveHash) {
-                return DeviceCopyCheck.UNCHECKED
-            }
-            if (row.localHash.isNotEmpty() && deviceSha1.equals(row.localHash, ignoreCase = true)) {
-                if (!row.originalHash.isNullOrEmpty()) return DeviceCopyCheck.UNCHANGED
-                // Rows from before device bytes were recorded: an older version adopted the file's own
-                // hash for a download row, also for a file it had linked by name and size alone, so the
-                // match counts only for a file written as its row was stamped.
-                val stampedAt = row.backedUpAtMs ?: return DeviceCopyCheck.UNCHECKED
-                return if (deviceModifiedSec > 0L && deviceModifiedSec * 1000L >= stampedAt - LINKED_WRITE_WINDOW_MS) {
-                    DeviceCopyCheck.UNCHANGED
-                } else {
-                    DeviceCopyCheck.UNCHECKED
-                }
-            }
-            val originalHash = row.originalHash
-            if (!originalHash.isNullOrEmpty()) {
-                return if (deviceSha1.equals(originalHash, ignoreCase = true)) {
-                    DeviceCopyCheck.UNCHANGED
-                } else {
-                    DeviceCopyCheck.CHANGED
-                }
-            }
-            if (editorCopy) return DeviceCopyCheck.UNCHECKED
-            val backedUpAtMs = row.backedUpAtMs ?: return DeviceCopyCheck.UNCHECKED
-            if (deviceModifiedSec > 0L && deviceModifiedSec * 1000L > backedUpAtMs + MODIFIED_SLACK_MS) {
-                return DeviceCopyCheck.CHANGED
-            }
-            if (row.sizeBytes <= 0L || deviceSizeBytes <= 0L) return DeviceCopyCheck.UNCHECKED
-            if (deviceSizeBytes != row.sizeBytes) {
-                return if (row.localHash.isNotEmpty()) DeviceCopyCheck.CHANGED else DeviceCopyCheck.UNCHECKED
-            }
-            if (deviceModifiedSec <= 0L) return DeviceCopyCheck.UNCHECKED
-            if (row.localHash.isEmpty() && deviceModifiedSec * 1000L < backedUpAtMs - LINKED_WRITE_WINDOW_MS) {
-                return DeviceCopyCheck.UNCHECKED
-            }
-            return DeviceCopyCheck.UNCHANGED
-        }
-
-        /**
-         * Whether free-up-space may reclaim the device copy behind [state]: true only for a photo
-         * whose cloud copy is confirmed, i.e. a SYNCED row carrying a real backedUpAtMs stamp that
-         * predates [olderThanMs]. Pure and side-effect-free so the reclamation gate can be pinned by
-         * a plain JVM test.
-         *
-         * A LOCAL_ONLY / CLOUD_ONLY / UPLOADING / HIDDEN row, or a SYNCED row with a null backedUpAtMs
-         * (only name/size-paired to a cloud photo, never actually uploaded), is never eligible:
-         * deleting its device file could destroy the only copy of an un-backed-up original.
-         *
-         * [protectDownloaded] adds one more exclusion for the AUTOMATIC schedule only: a copy the user
-         * put on the device on purpose. An upload computes a real content hash for the row; a photo
-         * that instead came FROM the cloud onto the device carries an empty hash (a download, or a
-         * delete the user just undid, which re-links it SYNCED). The background sweep leaves those be,
-         * since silently removing a copy the user placed would fight the intent that placed it. The
-         * manual button passes false, so a deliberate "free up space" tap still reclaims them as before.
-         */
-        fun isEligibleForReclamation(
-            state: SyncState,
-            olderThanMs: Long,
-            protectDownloaded: Boolean = false,
-        ): Boolean {
-            val backedUpAtMs = state.backedUpAtMs
-            return state.status == SyncStatus.SYNCED &&
-                backedUpAtMs != null &&
-                backedUpAtMs < olderThanMs &&
-                (!protectDownloaded || state.localHash.isNotEmpty())
-        }
-    }
 }
 
 /** [this] link's XAttr with the keys that open it, or null when the lookup left any of them out. */

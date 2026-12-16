@@ -24,6 +24,9 @@
 
 package eu.akoos.photos.presentation.gallery
 
+import android.app.PendingIntent
+import eu.akoos.photos.domain.usecase.MoveToFolderResult
+import eu.akoos.photos.domain.usecase.DeletePhotoResult
 import eu.akoos.photos.presentation.common.FavoriteActionState
 import eu.akoos.photos.presentation.common.FavoriteWriter
 import eu.akoos.photos.presentation.common.StripOutcome
@@ -341,7 +344,7 @@ class GalleryViewModel @Inject constructor(
     private val localRepo: LocalMediaRepository,
     private val accountManager: AccountManager,
     private val observeUser: ObserveUser,
-    private val deletePhotoUseCase: DeletePhotoUseCase,
+    private val deletePhotoUseCase: DeletePhotoUseCase<PendingIntent>,
     private val galleryDownloads: GalleryDownloads,
     private val reconcile: ReconcileSyncStateUseCase,
     private val upload: UploadPendingUseCase,
@@ -365,7 +368,7 @@ class GalleryViewModel @Inject constructor(
     private val cryptoServiceClient: eu.akoos.photos.crypto.CryptoServiceClient,
     private val faceDao: eu.akoos.photos.data.db.dao.FaceDao,
     private val observePeopleUseCase: eu.akoos.photos.domain.usecase.ObservePeopleUseCase,
-    private val moveToFolder: MoveToFolderUseCase,
+    private val moveToFolder: MoveToFolderUseCase<IntentSender>,
     private val folderDelete: eu.akoos.photos.presentation.folders.DeviceFolderDeleteController,
     private val sharedBackup: eu.akoos.photos.data.sharedbackup.SharedBackupScheduler,
     private val labelRepo: eu.akoos.photos.data.label.PhotoLabelRepository,
@@ -567,7 +570,7 @@ class GalleryViewModel @Inject constructor(
 
     /** Holds the cloud-delete work that was deferred until the user confirms the Android 11+
      *  system trash dialog. Cleared on commit OR on cancel. */
-    private var pendingPermissionResult: DeletePhotoUseCase.Result.NeedsMediaWritePermission? = null
+    private var pendingPermissionResult: DeletePhotoResult.NeedsMediaWritePermission<PendingIntent>? = null
 
     /** Private URIs of a hide whose intent is journalled and whose system delete has not confirmed
      *  yet. Published into HIDDEN_PHOTO_URIS once it does. */
@@ -1879,7 +1882,7 @@ class GalleryViewModel @Inject constructor(
 
     /**
      * Create a real device folder "born with photos" for the logged-out Albums-tab pill: move the
-     * picked local [uris] into DCIM/[name]/ through the very same [MoveToFolderUseCase] path
+     * picked local [uris] into DCIM/[name]/ through the very same [MoveToFolderUseCase<IntentSender>] path
      * [moveSelectedToFolder] uses, so the write-consent request and the completion snackbar are shared
      * (routed through [handleMoveResult]). A blank name or an empty selection is a no-op. There is no
      * DB table; the folder exists purely because MediaStore now holds files under that bucket.
@@ -1905,20 +1908,20 @@ class GalleryViewModel @Inject constructor(
         _pendingMoveIntent.value = null
     }
 
-    private suspend fun handleMoveResult(result: MoveToFolderUseCase.Result, folderName: String) {
+    private suspend fun handleMoveResult(result: MoveToFolderResult<IntentSender>, folderName: String) {
         when (result) {
-            is MoveToFolderUseCase.Result.Moved -> {
+            is MoveToFolderResult.Moved -> {
                 stashedMove = null
                 _pendingMoveIntent.value = null
                 _uiState.update { it.copy(selectedItems = emptySet()) }
                 _moveConfirmation.emit(folderName)
             }
-            is MoveToFolderUseCase.Result.NeedsPermission -> {
+            is MoveToFolderResult.NeedsPermission<IntentSender> -> {
                 stashedMove = result.pending
                 _pendingMoveIntent.value = result.intentSender
             }
-            is MoveToFolderUseCase.Result.Failed,
-            MoveToFolderUseCase.Result.NothingToDo -> {
+            is MoveToFolderResult.Failed,
+            MoveToFolderResult.NothingToDo -> {
                 stashedMove = null
                 _pendingMoveIntent.value = null
             }
@@ -1964,7 +1967,7 @@ class GalleryViewModel @Inject constructor(
                 deleteFromCloud = deleteFromCloud,
             )
             when (result) {
-                is DeletePhotoUseCase.Result.Success -> {
+                is DeletePhotoResult.Success -> {
                     // No system-trash dialog was needed, so any device copies were either untouched or
                     // removed permanently (pre-R). Only a cloud trash is reversible, so the undo carries
                     // no local URIs: localRecoverable = false.
@@ -1978,9 +1981,9 @@ class GalleryViewModel @Inject constructor(
                         multiDeleteState = deleteOutcome(result),
                     ) }
                 }
-                is DeletePhotoUseCase.Result.CloudDeleteFailed ->
+                is DeletePhotoResult.CloudDeleteFailed ->
                     _uiState.update { it.copy(multiDeleteState = MultiDeleteState.Failed(context.getString(R.string.viewer_delete_drive_failed))) }
-                is DeletePhotoUseCase.Result.NeedsMediaWritePermission -> {
+                is DeletePhotoResult.NeedsMediaWritePermission<PendingIntent> -> {
                     pendingPermissionResult = result
                     _uiState.update { it.copy(
                         multiDeleteState    = MultiDeleteState.Idle,
@@ -2003,14 +2006,14 @@ class GalleryViewModel @Inject constructor(
         // A later chunk of a large delete was declined. The chunks before it already went, so they
         // finish as a landed delete, whose hide commit keeps every photo still on the device in view.
         if (pending != null && pending.done.isNotEmpty()) {
-            viewModelScope.launch { finishConfirmedDelete(pending, pending.done, DeletePhotoUseCase.Result.Success()) }
+            viewModelScope.launch { finishConfirmedDelete(pending, pending.done, DeletePhotoResult.Success()) }
             return
         }
         rollbackPendingHide()
     }
 
     /** "Couldn't delete the photos" when [result] left device files in place, else done. */
-    private fun deleteOutcome(result: DeletePhotoUseCase.Result.Success): MultiDeleteState =
+    private fun deleteOutcome(result: DeletePhotoResult.Success): MultiDeleteState =
         if (result.keptOnDevice.isEmpty()) MultiDeleteState.Done
         else MultiDeleteState.Failed(context.getString(R.string.album_delete_photos_failed))
 
@@ -2025,18 +2028,18 @@ class GalleryViewModel @Inject constructor(
                 // branch, returning CloudDeleteFailed only when there are cloud links and no session.
                 val userId = accountManager.getPrimaryUserId().first()
                 deletePhotoUseCase.completeAfterPermissionGranted(userId, pending)
-            } else DeletePhotoUseCase.Result.Success()
+            } else DeletePhotoResult.Success()
             when (cloudResult) {
-                is DeletePhotoUseCase.Result.NeedsMediaWritePermission -> {
+                is DeletePhotoResult.NeedsMediaWritePermission<PendingIntent> -> {
                     // The next chunk of a delete too large for one request, launched like the first.
                     pendingPermissionResult = cloudResult
                     _uiState.update { it.copy(pendingDeleteIntent = cloudResult.pendingIntent) }
                 }
-                is DeletePhotoUseCase.Result.CloudDeleteFailed -> _uiState.update { it.copy(
+                is DeletePhotoResult.CloudDeleteFailed -> _uiState.update { it.copy(
                     multiDeleteState    = MultiDeleteState.Failed(context.getString(R.string.viewer_delete_drive_failed)),
                     pendingDeleteIntent = null,
                 ) }
-                is DeletePhotoUseCase.Result.Success ->
+                is DeletePhotoResult.Success ->
                     finishConfirmedDelete(pending, pending?.confirmedItems.orEmpty(), cloudResult)
             }
         }
@@ -2044,9 +2047,9 @@ class GalleryViewModel @Inject constructor(
 
     /** Settle a delete or hide whose system dialog was confirmed, for the [carriedOut] items it took. */
     private fun finishConfirmedDelete(
-        pending: DeletePhotoUseCase.Result.NeedsMediaWritePermission?,
+        pending: DeletePhotoResult.NeedsMediaWritePermission<PendingIntent>?,
         carriedOut: List<GalleryItem>,
-        result: DeletePhotoUseCase.Result.Success,
+        result: DeletePhotoResult.Success,
     ) {
         // If a multi-hide flow was waiting on this permission, commit the private URIs now
         // so the photos start appearing in the Hidden album. No-op if no hide was pending.
@@ -2101,7 +2104,7 @@ class GalleryViewModel @Inject constructor(
 
     /**
      * Batch-hide every currently-selected gallery item. Every photo with a device file — backed up
-     * or not — copies to app-private hidden storage, then routes through [DeletePhotoUseCase] with
+     * or not — copies to app-private hidden storage, then routes through [DeletePhotoUseCase<PendingIntent>] with
      * `freeUpSpace=true, deleteFromCloud=false` so the MediaStore originals get removed (one
      * system-trash dialog on Android 11+, all URIs in a single request). A cloud-only item has no
      * device file to move and hides by its cloud linkId instead. Nothing on Drive changes either way.
@@ -2255,7 +2258,7 @@ class GalleryViewModel @Inject constructor(
             hide            = true,
         )
         when (result) {
-            is DeletePhotoUseCase.Result.Success -> {
+            is DeletePhotoResult.Success -> {
                 HiddenVaultDiagnostics.originalsRemoved(deleting.size, neededConsent = false)
                 // Snapshot both halves before commitPendingHide() clears the pending list, so Undo
                 // reverses exactly the hide that just landed.
@@ -2269,7 +2272,7 @@ class GalleryViewModel @Inject constructor(
                     multiHideState         = MultiDeleteState.Done,
                 ) }
             }
-            is DeletePhotoUseCase.Result.NeedsMediaWritePermission -> {
+            is DeletePhotoResult.NeedsMediaWritePermission<PendingIntent> -> {
                 HiddenVaultDiagnostics.originalsAwaitingConsent(deleting.size)
                 // Stash both the delete intent AND the hide-private URIs — onHidePermissionGranted
                 // commits them once the user confirms the system dialog.
@@ -2279,7 +2282,7 @@ class GalleryViewModel @Inject constructor(
                     pendingDeleteIntent = result.pendingIntent,
                 ) }
             }
-            is DeletePhotoUseCase.Result.CloudDeleteFailed -> {
+            is DeletePhotoResult.CloudDeleteFailed -> {
                 // Shouldn't happen with deleteFromCloud=false — undo the hide if it does.
                 rollbackPendingHide()
                 _uiState.update { it.copy(multiHideState = MultiDeleteState.Failed(context.getString(R.string.gallery_move_to_hidden_failed))) }
