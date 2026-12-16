@@ -5,8 +5,6 @@ data-presentation eu/akoos/photos/data/gif/GifExporter.kt
 data-presentation eu/akoos/photos/service/GifExportService.kt
 data-presentation eu/akoos/photos/service/ModelDownloadService.kt
 data-presentation eu/akoos/photos/service/ScreenshotOverlayService.kt
-domain-location eu/akoos/photos/domain/ocr/TextBlockCleanup.kt
-domain-location eu/akoos/photos/domain/ocr/TextRecognition.kt
 domain-location eu/akoos/photos/domain/repository/DrivePhotoRepository.kt
 domain-location eu/akoos/photos/domain/repository/NewsRepository.kt
 

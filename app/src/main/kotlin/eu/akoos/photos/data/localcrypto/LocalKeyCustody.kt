@@ -44,9 +44,8 @@ interface DatabaseKeyAccess {
 }
 
 /** How many keys and set-aside databases an unlock opened. */
-data class RecoveryOutcome(val keys: Int, val databases: Int, val wrongPassword: Boolean = false) {
-    val any: Boolean get() = keys > 0 || databases > 0
-}
+typealias RecoveryOutcome = eu.akoos.photos.domain.localcrypto.RecoveryOutcome
+
 
 /** What the settings row and the info sheet say about the local keys. */
 data class LocalKeyStatus(
