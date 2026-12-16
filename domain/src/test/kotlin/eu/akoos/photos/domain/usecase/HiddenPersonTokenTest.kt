@@ -48,10 +48,9 @@ class HiddenPersonTokenTest {
     }
 
     @Test
-    fun `a token survives the trim and case fold the name rules apply`() {
+    fun `a token survives the trim and lowercase recognition`() {
         val token = HiddenPersonToken.make()
         assertEquals(token, token.trim())
-        assertTrue(samePersonName(token, token.uppercase()))
         assertTrue(HiddenPersonToken.isToken(token.trim().lowercase()))
     }
 

@@ -24,7 +24,7 @@
 package eu.akoos.photos.domain.usecase
 
 /** The batch's done share: each file weighs its size plus a fixed cost and moves through every phase it runs. */
-internal class UploadBatchProgress(sizes: Map<String, Long>) {
+class UploadBatchProgress(sizes: Map<String, Long>) {
     private val weights: Map<String, Double> =
         sizes.mapValues { (_, size) -> size.coerceAtLeast(0L).toDouble() + PER_FILE_BYTES }
     private val totalWeight = weights.values.sum()

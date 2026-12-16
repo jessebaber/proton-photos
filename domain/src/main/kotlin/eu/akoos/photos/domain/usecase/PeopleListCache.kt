@@ -22,7 +22,7 @@
 
 package eu.akoos.photos.domain.usecase
 
-import eu.akoos.photos.data.db.entity.PhotoLocationEntity
+import eu.akoos.photos.domain.entity.LOCAL_PARTITION
 import eu.akoos.photos.domain.model.PersonSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onEach
@@ -43,7 +43,7 @@ class PeopleListCache @Inject constructor() {
 
     /** [people] for [userId], led by the list last built for that account and remembering each new one. */
     fun remembered(userId: UserId?, people: Flow<List<PersonSummary>>): Flow<List<PersonSummary>> {
-        val account = userId?.id ?: PhotoLocationEntity.LOCAL_USER
+        val account = userId?.id ?: LOCAL_PARTITION
         return people
             .onStart { lists[account]?.let { emit(it) } }
             .onEach { lists[account] = it }
