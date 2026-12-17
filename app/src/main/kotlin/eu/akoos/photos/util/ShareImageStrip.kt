@@ -73,6 +73,7 @@ internal enum class ImageContainer(val extension: String) {
 internal object ShareImageStrip {
 
     private const val MAX_READ_BYTES = 128L shl 20
+    private const val MIN_TRANSCODE_BYTES = 64L
 
     /** The clean copy of [sourceUri]; null when it holds nothing [config] strips; throws [ShareStripBlockedException] when no clean copy can be made. */
     fun strip(
@@ -81,7 +82,12 @@ internal object ShareImageStrip {
         displayName: String?,
         config: MetadataStripConfig,
         work: File,
-        transcode: (File) -> File? = { UploadImageCompressor.transcodeStrippedJpeg(context, Uri.fromFile(it).toString(), config) },
+        transcode: (File) -> File? = { file ->
+            // A handful of undecodable bytes must not become a blank JPEG stand-in (some test
+            // BitmapFactory implementations invent a frame for any stream).
+            if (file.length() < MIN_TRANSCODE_BYTES) null
+            else UploadImageCompressor.transcodeStrippedJpeg(context, Uri.fromFile(file).toString(), config)
+        },
     ): ShareCopy? {
         val source = materialize(context, sourceUri, work)
         try {

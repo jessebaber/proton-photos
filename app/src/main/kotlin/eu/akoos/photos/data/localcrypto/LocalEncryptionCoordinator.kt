@@ -22,6 +22,10 @@
 
 package eu.akoos.photos.data.localcrypto
 
+import eu.akoos.photos.domain.localcrypto.LocalEncryption
+import eu.akoos.photos.domain.localcrypto.LocalEncryptionState
+import eu.akoos.photos.domain.localcrypto.RecoveryOutcome
+
 import android.content.Context
 import android.net.Uri
 import androidx.datastore.core.DataStore
@@ -64,24 +68,6 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** What the settings row and the info sheet show about local encryption. */
-data class LocalEncryptionState(
-    /** False where the platform has no Android Keystore; nothing is encrypted then. */
-    val available: Boolean = false,
-    /** Vault files still waiting to be encrypted. */
-    val pendingFiles: Int = 0,
-    val pausedForSpace: Boolean = false,
-    val lockedKeys: Int = 0,
-    val lockedDatabases: Int = 0,
-    val passwordCanUnlock: Boolean = false,
-    val signedIn: Boolean = false,
-    val passwordSet: Boolean = false,
-    /** A guest without a Hidden password just hid a photo and has not been told what that means yet. */
-    val guestHideWarning: Boolean = false,
-) {
-    val locked: Boolean get() = lockedKeys > 0 || lockedDatabases > 0
-}
-
 /** What the rest of the app tells local encryption about. */
 object LocalEncryptionEvents {
     private val _photoHidden = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -104,12 +90,12 @@ class LocalEncryptionCoordinator @Inject constructor(
     private val accountManager: AccountManager,
     private val envelopeCrypto: AddressKeyEnvelopeCrypto,
     private val passwordStore: VaultPasswordStore,
-) {
+) : LocalEncryption {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val keysLock = Mutex()
     private val heldBackRetry = Mutex()
     private val _state = MutableStateFlow(LocalEncryptionState())
-    val state: StateFlow<LocalEncryptionState> = _state.asStateFlow()
+    override val state: StateFlow<LocalEncryptionState> = _state.asStateFlow()
 
     /** Called once from the main process's start, before anything reads the vault. */
     fun start() {
@@ -178,7 +164,7 @@ class LocalEncryptionCoordinator @Inject constructor(
         }
     }
 
-    fun dismissGuestHideWarning() {
+    override fun dismissGuestHideWarning() {
         _state.value = _state.value.copy(guestHideWarning = false)
         scope.launch { LocalCrypto.markGuestHideWarned(context) }
     }
@@ -220,7 +206,7 @@ class LocalEncryptionCoordinator @Inject constructor(
      * The settings held back ([SettingsLock]): read the file again and merge back every copy whose key opens now.
      * One try at a time: the cover asks every few seconds, and a merge waits for a busy Keystore longer than that.
      */
-    suspend fun retryHeldBackSettings() {
+    override suspend fun retryHeldBackSettings() {
         if (!heldBackRetry.tryLock()) return
         try {
             withContext(Dispatchers.IO) {
@@ -238,7 +224,7 @@ class LocalEncryptionCoordinator @Inject constructor(
      * aside, so it is kept on; the copies stay and still merge back once their key opens. When that cannot be
      * saved the cover stays, so the lock never reads off on an empty file.
      */
-    suspend fun continueWithoutHeldBackSettings() = withContext(Dispatchers.IO) {
+    override suspend fun continueWithoutHeldBackSettings() = withContext(Dispatchers.IO) {
         val saved = runCatching {
             context.settingsDataStoreStrict.edit { it[SettingsKeys.APP_LOCK_ENABLED] = true }
         }.onFailure { logFailure("app lock", it) }.isSuccess
@@ -254,7 +240,7 @@ class LocalEncryptionCoordinator @Inject constructor(
     }
 
     /** Opens what the password copies open with [password]. */
-    suspend fun unlockWithPassword(password: CharArray): RecoveryOutcome = withContext(Dispatchers.IO) {
+    override suspend fun unlockWithPassword(password: CharArray): RecoveryOutcome = withContext(Dispatchers.IO) {
         val custody = LocalCrypto.custody(context) ?: return@withContext RecoveryOutcome(0, 0)
         val outcome = keysLock.withLock { custody.recoverWithPassword(password) }
         if (outcome.keys > 0) restoreLockedStores()

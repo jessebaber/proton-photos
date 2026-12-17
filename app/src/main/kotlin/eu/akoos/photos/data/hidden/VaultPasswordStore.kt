@@ -30,6 +30,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.akoos.photos.data.db.encryption.KeystoreErrors
 import eu.akoos.photos.data.preferences.SettingsKeys
 import eu.akoos.photos.data.preferences.settingsDataStore
+import eu.akoos.photos.domain.vault.VaultPassword
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -55,29 +56,29 @@ import javax.inject.Singleton
 class VaultPasswordStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val localEncryption: javax.inject.Provider<eu.akoos.photos.data.localcrypto.LocalEncryptionCoordinator>,
-) {
+) : VaultPassword {
 
     /** Emits whether a password is set, and again whenever that changes. */
-    fun observeIsSet(): Flow<Boolean> =
+    override fun observeIsSet(): Flow<Boolean> =
         context.settingsDataStore.data.map { it[SettingsKeys.VAULT_PASSWORD_BLOB] != null }.distinctUntilChanged()
 
-    suspend fun isSet(): Boolean = context.settingsDataStore.data.first()[SettingsKeys.VAULT_PASSWORD_BLOB] != null
+    override suspend fun isSet(): Boolean = context.settingsDataStore.data.first()[SettingsKeys.VAULT_PASSWORD_BLOB] != null
 
-    suspend fun set(password: CharArray) {
+    override suspend fun set(password: CharArray) {
         val blob = VaultPasswordCodec.encrypt(password, keystoreKey(create = true))
         context.settingsDataStore.edit { it[SettingsKeys.VAULT_PASSWORD_BLOB] = blob }
         // The local keys get a copy sealed with the password, which opens them on a phone whose Keystore lost them.
         localEncryption.get().onPasswordChanged(password)
     }
 
-    suspend fun clear() {
+    override suspend fun clear() {
         context.settingsDataStore.edit { it.remove(SettingsKeys.VAULT_PASSWORD_BLOB) }
         eu.akoos.photos.data.localcrypto.LocalCrypto.markPasswordRemoved(context)
         localEncryption.get().onPasswordChanged(null)
     }
 
     /** The password, or null when none is set or the stored value can no longer be decrypted. */
-    suspend fun read(): CharArray? = (readState() as? StoredVaultPassword.Readable)?.password
+    override suspend fun read(): CharArray? = (readState() as? StoredVaultPassword.Readable)?.password
 
     /**
      * What is stored: no password, the password, or one that is set but cannot be read now (its Keystore key is
@@ -94,7 +95,7 @@ class VaultPasswordStore @Inject constructor(
      * checked against the local keys' password copies instead, and stored again under a working Keystore key when
      * [typed] opens one, so the user is never locked out of their own password.
      */
-    suspend fun matches(typed: CharArray): Boolean {
+    override suspend fun matches(typed: CharArray): Boolean {
         return when (val stored = readState()) {
             StoredVaultPassword.None -> false
             is StoredVaultPassword.Readable -> try {

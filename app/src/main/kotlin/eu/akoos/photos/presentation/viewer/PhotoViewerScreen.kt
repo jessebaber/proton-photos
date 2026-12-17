@@ -197,7 +197,7 @@ import eu.akoos.photos.data.hidden.VaultMove
 import eu.akoos.photos.data.image.ULTRA_HDR_TAG
 import eu.akoos.photos.data.image.decodeUltraHdr
 import eu.akoos.photos.data.ocr.InteractiveTextReads
-import eu.akoos.photos.data.ocr.OcrModelPreparation
+import eu.akoos.photos.domain.ml.OcrModelPreparation
 import eu.akoos.photos.domain.entity.Album
 import eu.akoos.photos.domain.entity.GalleryItem
 import eu.akoos.photos.domain.usecase.DeletePhotoUseCase
