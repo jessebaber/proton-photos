@@ -108,7 +108,7 @@ class CollageBitmapSource @Inject constructor(
             is GalleryItem.CloudOnly -> {
                 if (userId == null) return@withContext null
                 try {
-                    cloudRepo.downloadFullResPhoto(userId, item.cloud).fileUri
+                    Uri.fromFile(cloudRepo.downloadFullResPhoto(userId, item.cloud).storedFile)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {

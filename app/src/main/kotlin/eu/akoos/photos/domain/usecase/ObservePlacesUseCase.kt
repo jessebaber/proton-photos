@@ -175,7 +175,8 @@ internal fun onePerPhoto(located: List<LocatedItem>): List<LocatedItem> {
     val byPhoto = LinkedHashMap<String, LocatedItem>(located.size)
     for (row in located) {
         val kept = byPhoto[row.item.stableId]
-        if (kept == null || (row.item is GalleryItem.Synced && row.id == row.item.local.uri)) {
+        val item = row.item
+        if (kept == null || (item is GalleryItem.Synced && row.id == item.local.uri)) {
             byPhoto[row.item.stableId] = row
         }
     }

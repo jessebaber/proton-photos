@@ -110,7 +110,7 @@ class GalleryDownloadsPinTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val original = CachedOriginal(File("plain"))
-        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any(), any()) } coAnswers {
+        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any()) } coAnswers {
             started.complete(Unit)
             release.await()
             original
@@ -133,7 +133,7 @@ class GalleryDownloadsPinTest {
 
     @Test
     fun `a failed download takes its pin back`() = runBlocking {
-        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any(), any()) } throws IllegalStateException("offline")
+        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any()) } throws IllegalStateException("offline")
 
         assertEquals(
             GalleryDownloads.PinResult(pinned = 0, failed = 1),
@@ -147,7 +147,7 @@ class GalleryDownloadsPinTest {
     fun `an un-pin while the download runs is no failure and drops the blob`() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any(), any()) } coAnswers {
+        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any()) } coAnswers {
             started.complete(Unit)
             release.await()
             CachedOriginal(File("plain"))
@@ -168,7 +168,7 @@ class GalleryDownloadsPinTest {
     @Test
     fun `a sign-out mid-batch takes back every pin that has no blob`() = runBlocking {
         val started = CompletableDeferred<Unit>()
-        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any(), any()) } coAnswers {
+        coEvery { driveRepo.downloadFullResPhoto(userA, any(), any()) } coAnswers {
             started.complete(Unit)
             CompletableDeferred<Nothing>().await()
         }

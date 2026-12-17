@@ -943,7 +943,7 @@ class PhotoEditorViewModel @Inject constructor(
             // camera, GPS) into the edited cloud copy, which Bitmap.compress would otherwise drop.
             cloudOriginalFilePath = file.storedFile.absolutePath
             if (!cloudSourceIsMotion && overwriteFormatFor(photo.mimeType, photo.displayName) == Bitmap.CompressFormat.JPEG) {
-                cloudSourceIsMotion = runCatching { file.open(context).use { MotionPhotoUtil.hasMotionXmp(it) } }.getOrDefault(false)
+                cloudSourceIsMotion = runCatching { LocalFiles.openPlain(context, file.storedFile).use { MotionPhotoUtil.hasMotionXmp(it) } }.getOrDefault(false)
             }
             // Honour EXIF orientation off the downloaded full-res file; see loadLocal. This full-res
             // decode + bake is the editor's largest allocation, so it runs behind the OOM guard.

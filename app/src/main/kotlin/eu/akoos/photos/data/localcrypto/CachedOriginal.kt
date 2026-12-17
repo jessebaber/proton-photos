@@ -34,12 +34,14 @@ import java.io.InputStream
  * nothing may read [storedFile] directly: the plaintext comes from [open], [copyPlainTo], [readableUri] or
  * [withPlainFile]. Coil and every reader that opens uris through [LocalFiles.readableUri] take [fileUri] as it is.
  */
-class CachedOriginal(val storedFile: File) {
+class CachedOriginal(
+    override val storedFile: File,
+) : eu.akoos.photos.domain.repository.CachedOriginal {
 
-    fun exists(): Boolean = storedFile.isFile && storedFile.length() > 0L
+    override fun exists(): Boolean = storedFile.isFile && storedFile.length() > 0L
 
     /** The size of the photo itself, not of the file holding it. */
-    val plainLength: Long get() = LocalFiles.plainLength(storedFile)
+    override val plainLength: Long get() = LocalFiles.plainLength(storedFile)
 
     /** The `file://` uri of the stored file, for Coil and for readers that open it through [LocalFiles.readableUri]. */
     val fileUri: Uri get() = Uri.fromFile(storedFile)
