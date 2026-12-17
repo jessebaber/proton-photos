@@ -22,24 +22,49 @@
 
 package eu.akoos.photos.data.preferences
 
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.test.core.app.ApplicationProvider
+import java.lang.reflect.Modifier
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import me.proton.core.domain.entity.UserId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
- * What a sign-out's preference wipe leaves of the hidden vault's records.
- *
- * A vault file the sign-out left on disk is the only copy of its photo, and its records are how the
- * Hidden screen reaches it under its name. A sign-in that gave up never had a session and owns none of
- * what is stored, so it takes none of it.
+ * Sign-out preference wipe: every [SettingsKeys] field is classified as account-tied or device-kept,
+ * vault records follow [keptVaultUris], and [clear] removes only the signing-out account's dynamic keys.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class AccountScopedPreferencesTest {
 
     private val kept = "file:///data/files/hidden/kept.jpg"
     private val gone = "file:///data/files/hidden/gone.jpg"
     private val isVault: (String) -> Boolean = { it.startsWith("file:///data/files/hidden/") }
+
+    /** Device / install keys that must survive account wipe. */
+    private val deviceKept: Set<Preferences.Key<*>> = buildSet {
+        val fields = SettingsKeys::class.java.declaredFields
+            .filter { Modifier.isStatic(it.modifiers) && Preferences.Key::class.java.isAssignableFrom(it.type) }
+        for (field in fields) {
+            field.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val key = field.get(null) as Preferences.Key<*>
+            if (key !in AccountScopedPreferences.accountTiedKeys) add(key)
+        }
+    }
 
     private fun vaultPrefs() = mutablePreferencesOf(
         SettingsKeys.HIDDEN_PHOTO_URIS to setOf(kept, gone, "cloud-filtered"),
@@ -52,6 +77,111 @@ class AccountScopedPreferencesTest {
         SettingsKeys.FAVORITE_IDS to setOf(kept, gone, "content://media/9"),
         SettingsKeys.SYNC_FOLDER_NAMES to setOf("Camera"),
     )
+
+    @Test
+    fun everySettingsKeysFieldIsClassified() {
+        val keys = SettingsKeys::class.java.declaredFields
+            .filter { Modifier.isStatic(it.modifiers) && Preferences.Key::class.java.isAssignableFrom(it.type) }
+            .map { field ->
+                field.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                field.get(null) as Preferences.Key<*>
+            }
+        val classified = AccountScopedPreferences.accountTiedKeys + deviceKept
+        val missing = keys.filter { it !in classified }
+        if (missing.isNotEmpty()) {
+            fail("Unclassified SettingsKeys: ${missing.joinToString { it.name }}")
+        }
+        // Negative: a fabricated key is neither account-tied nor device-kept.
+        val fake = booleanPreferencesKey("not_a_real_settings_key")
+        assertTrue(fake !in AccountScopedPreferences.accountTiedKeys)
+        assertTrue(fake !in deviceKept)
+
+        // New v2.6.0 keys: account-tied wipe set vs device-kept (phone / appearance / debug / markers).
+        val accountTiedNew = listOf(
+            SettingsKeys.CHANGED_COPY_BASELINE_MS,
+            SettingsKeys.CHANGED_COPY_REPLACES,
+            SettingsKeys.DELETE_AFTER_WHOLE_BACKUP_URIS,
+            SettingsKeys.FREE_UP_UNCHECKED,
+            SettingsKeys.REPLACE_FOLLOWED,
+            SettingsKeys.REPLACE_MARKS,
+            SettingsKeys.SETTINGS_SYNC_TIMES,
+            SettingsKeys.SHARED_BACKUP_FAILED_ROUNDS,
+            SettingsKeys.SHARED_BACKUP_SEEN,
+            SettingsKeys.SHORT_CLOUD_COPY_REPLACEMENTS,
+        )
+        accountTiedNew.forEach { key ->
+            assertTrue("${key.name} should be account-tied", key in AccountScopedPreferences.accountTiedKeys)
+        }
+        val deviceKeptNew = listOf(
+            SettingsKeys.CALENDAR_LAYOUT,
+            SettingsKeys.DISGUISE_CUTS_ENTRIES,
+            SettingsKeys.DISGUISE_SAVED_PICKER,
+            SettingsKeys.FACE_SHARED_PHOTO_GROUPS_SPLIT,
+            SettingsKeys.HIDDEN_DELETE_REQUESTS,
+            SettingsKeys.HIDDEN_URI_EDITED,
+            SettingsKeys.PAIR_REPAIR_RAN_FOR_VERSION,
+            SettingsKeys.SDK_INFO_SHOWN,
+            SettingsKeys.SDK_ROUTE_ALBUM_LIST,
+            SettingsKeys.SDK_ROUTE_ALBUM_PHOTOS,
+            SettingsKeys.SDK_ROUTE_SAVE_TO_LIBRARY,
+            SettingsKeys.SDK_ROUTE_SHARED_BY_ME,
+            SettingsKeys.SDK_ROUTE_THUMBNAILS,
+            SettingsKeys.SDK_ROUTE_TIMELINE,
+            SettingsKeys.SEASONAL_LOGO,
+            SettingsKeys.SHARED_BACKUP_PROMPTED,
+            SettingsKeys.SHORT_CLOUD_COPY_IDS,
+            SettingsKeys.THEME_DEFAULT_SETTLED,
+            SettingsKeys.UNVERIFIABLE_CLOUD_COPY_IDS,
+            SettingsKeys.USER_SIGN_OUT_PENDING,
+        )
+        deviceKeptNew.forEach { key ->
+            assertTrue("${key.name} should be device-kept", key in deviceKept)
+            assertTrue("${key.name} must not be bulk-wiped", key !in AccountScopedPreferences.accountTiedKeys)
+        }
+    }
+
+    @Test
+    fun clearRemovesAccountTiedAndKeepsDeviceAndOtherUserDynamic() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val userA = UserId("user-a")
+        val userB = UserId("user-b")
+        val store = InMemoryPreferencesDataStore()
+        InMemoryPreferencesDataStore.install(context, store)
+        try {
+            context.settingsDataStore.edit { prefs ->
+                prefs[SettingsKeys.BACKUP_EVERYTHING] = true
+                prefs[SettingsKeys.SYNC_FOLDER_NAMES] = setOf("Camera")
+                prefs[SettingsKeys.THEME_MODE] = "dark"
+                prefs[SettingsKeys.ONBOARDING_COMPLETE] = true
+                prefs[SettingsKeys.CALENDAR_LAYOUT] = "month"
+                prefs[SettingsKeys.SEASONAL_LOGO] = false
+                prefs[SettingsKeys.SDK_INFO_SHOWN] = true
+                prefs[SettingsKeys.SHARED_BACKUP_PROMPTED] = true
+                prefs[booleanPreferencesKey("event_anchor_${userA.id}_vol")] = true
+                prefs[booleanPreferencesKey("event_anchor_${userB.id}_vol")] = true
+                prefs[stringPreferencesKey("photo_listing_cursor_${userA.id}_vol")] = "cursor-a"
+                prefs[stringPreferencesKey("photo_listing_cursor_${userB.id}_vol")] = "cursor-b"
+            }
+
+            AccountScopedPreferences.clear(context, userA)
+            val after = context.settingsDataStore.data.first()
+            assertNull(after[SettingsKeys.BACKUP_EVERYTHING])
+            assertNull(after[SettingsKeys.SYNC_FOLDER_NAMES])
+            assertTrue(after[SettingsKeys.THEME_MODE] == "dark")
+            assertTrue(after[SettingsKeys.ONBOARDING_COMPLETE] == true)
+            assertTrue(after[SettingsKeys.CALENDAR_LAYOUT] == "month")
+            assertTrue(after[SettingsKeys.SEASONAL_LOGO] == false)
+            assertTrue(after[SettingsKeys.SDK_INFO_SHOWN] == true)
+            assertTrue(after[SettingsKeys.SHARED_BACKUP_PROMPTED] == true)
+            assertNull(after[booleanPreferencesKey("event_anchor_${userA.id}_vol")])
+            assertTrue(after[booleanPreferencesKey("event_anchor_${userB.id}_vol")] == true)
+            assertNull(after[stringPreferencesKey("photo_listing_cursor_${userA.id}_vol")])
+            assertTrue(after[stringPreferencesKey("photo_listing_cursor_${userB.id}_vol")] == "cursor-b")
+        } finally {
+            InMemoryPreferencesDataStore.uninstall()
+        }
+    }
 
     @Test
     fun `the records of the files the sign-out kept stay and every other goes`() {

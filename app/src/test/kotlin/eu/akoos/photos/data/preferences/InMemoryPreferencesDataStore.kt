@@ -53,10 +53,11 @@ internal class InMemoryPreferencesDataStore(initial: Preferences = emptyPreferen
     companion object {
         private const val SETTINGS_FILE_CLASS = "eu.akoos.photos.data.preferences.SettingsDataStoreKt"
 
-        /** Answers [Context.settingsDataStore] of [context] with [store] until [uninstall]. */
+        /** Answers [Context.settingsDataStore] / [Context.settingsDataStoreStrict] of [context] with [store] until [uninstall]. */
         fun install(context: Context, store: DataStore<Preferences>) {
             mockkStatic(SETTINGS_FILE_CLASS)
             every { context.settingsDataStore } returns store
+            every { context.settingsDataStoreStrict } returns store
         }
 
         fun uninstall() = unmockkStatic(SETTINGS_FILE_CLASS)

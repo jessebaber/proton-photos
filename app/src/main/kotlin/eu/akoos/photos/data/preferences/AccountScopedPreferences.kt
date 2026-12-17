@@ -50,6 +50,90 @@ import me.proton.core.domain.entity.UserId
 object AccountScopedPreferences {
 
     /**
+     * Account-tied DataStore keys wiped on sign-out (after vault-record pruning and choice stash).
+     * Exposed for the classification test. Vault index maps and favourites are handled separately by
+     * [clearVaultRecords], and short/unverifiable cloud-copy link ids stay on purpose.
+     */
+    internal val accountTiedKeys: Set<Preferences.Key<*>> = setOf(
+        SettingsKeys.LAST_SYNC_MS,
+        SettingsKeys.SYNC_FOLDER_NAMES,
+        SettingsKeys.BACKUP_EVERYTHING,
+        SettingsKeys.EXCLUDED_FOLDER_NAMES,
+        SettingsKeys.MANUAL_LOCAL_FOLDER_NAMES,
+        SettingsKeys.ALBUM_BUCKET_MAP,
+        SettingsKeys.PENDING_DELETE_URIS,
+        SettingsKeys.FREE_UP_UNCHECKED,
+        // The short Drive copies waiting for the trash and the deletes held back for them. The link ids
+        // recorded as short or unverifiable stay: they keep those copies out of every pairing and
+        // free-up check if the same account signs in again.
+        SettingsKeys.SHORT_CLOUD_COPY_REPLACEMENTS,
+        SettingsKeys.DELETE_AFTER_WHOLE_BACKUP_URIS,
+        SettingsKeys.CHANGED_COPY_REPLACES,
+        SettingsKeys.CHANGED_COPY_BASELINE_MS,
+        SettingsKeys.OFFLINE_PIN_IDS,
+        SettingsKeys.REPLACE_FOLLOWED,
+        SettingsKeys.REPLACE_MARKS,
+        SettingsKeys.RECENT_UPLOAD_IDS,
+        // Hide-photos-in-albums is a per-user view preference. Without
+        // adding it here, a shared device that signs out → signs back in
+        // as a different account inherits the previous user's choice.
+        SettingsKeys.HIDE_PHOTOS_IN_ALBUMS,
+        SettingsKeys.SHOW_SCROLL_DATE,
+        SettingsKeys.REVERSE_TIMELINE_ORDER,
+        SettingsKeys.MOSAIC_GRID,
+        SettingsKeys.SEAMLESS_GRID,
+        // Albums-tab filter preference + its remembered last value.
+        SettingsKeys.ALBUMS_DEFAULT_FILTER,
+        SettingsKeys.ALBUMS_REMEMBER_LAST_FILTER,
+        SettingsKeys.ALBUMS_LAST_FILTER,
+        // A hand-dragged album order and the folders opted into album mirroring
+        // both name the previous account's albums, which the next user has no
+        // access to and would never see the effect of.
+        SettingsKeys.ALBUMS_CUSTOM_ORDER,
+        SettingsKeys.ALBUM_OPT_IN_FOLDER_NAMES,
+        SettingsKeys.ALBUM_OPT_OUT_FOLDER_NAMES,
+        SettingsKeys.ALBUM_ALL_BY_DEFAULT,
+        // Timeline folder and album filters are likewise per-user view preferences.
+        SettingsKeys.TIMELINE_EXCLUDED_FOLDER_NAMES,
+        SettingsKeys.TIMELINE_EXCLUDED_ALBUM_IDS,
+        // Hidden albums are a per-user, client-side view preference; a second
+        // account on a shared device must not inherit the previous user's set.
+        SettingsKeys.HIDDEN_ALBUM_IDS,
+        // Individually-hidden cloud photos are the same per-user client-side state.
+        SettingsKeys.HIDDEN_CLOUD_PHOTO_IDS,
+        // The times of those hides and unhides, the queue of other devices' hides, and the
+        // shared backup's switch and record, all of them about the account signing out.
+        SettingsKeys.HIDDEN_PHOTO_HIDE_TIMES,
+        SettingsKeys.HIDDEN_PHOTO_SHOW_TIMES,
+        SettingsKeys.HIDDEN_ALBUM_HIDE_TIMES,
+        SettingsKeys.HIDDEN_ALBUM_SHOW_TIMES,
+        SettingsKeys.HIDDEN_REMOTE_HIDE_QUEUE,
+        SettingsKeys.SHARED_BACKUP_ENABLED,
+        SettingsKeys.SHARED_BACKUP_OWN_COPY_TAKEN,
+        SettingsKeys.SHARED_BACKUP_DEVICE_NAMES,
+        SettingsKeys.SHARED_BACKUP_FACES_WIPED_AT,
+        SettingsKeys.SHARED_BACKUP_FACES_TRASH_PENDING,
+        SettingsKeys.SHARED_BACKUP_LAST_AT,
+        SettingsKeys.SHARED_BACKUP_LAST_FAILED,
+        SettingsKeys.SHARED_BACKUP_FAILED_ROUNDS,
+        SettingsKeys.SHARED_BACKUP_SAVED,
+        SettingsKeys.SHARED_BACKUP_SEEN,
+        SettingsKeys.SHARED_BACKUP_CHANGED_AT,
+        SettingsKeys.SHARED_BACKUP_FACES_CHANGED_AT,
+        SettingsKeys.SHARED_BACKUP_SEARCH_CHANGED_AT,
+        SettingsKeys.SHARED_BACKUP_FACES_SAVED_AT,
+        SettingsKeys.SHARED_BACKUP_SEARCH_SAVED_AT,
+        SettingsKeys.SHARED_BACKUP_FACES_USER_CHANGED_AT,
+        // The settings' change times go in the same edit as the values the wipe removes, so a
+        // removal here is never stamped as a reset another device would take over.
+        SettingsKeys.SETTINGS_SYNC_TIMES,
+        // Queued "shareId|linkId" cleanups name Drive nodes of the account being
+        // signed out. The next user's upload pass drains this set and would retry
+        // each delete against a share their session cannot reach.
+        SettingsKeys.PENDING_ORPHAN_DELETES,
+    )
+
+    /**
      * Clears what the account [userId] left behind.
      *
      * [keptVaultUris] are the vault files the sign-out left on disk. Their records (the index entry, the
@@ -86,85 +170,7 @@ object AccountScopedPreferences {
         clearVaultRecords(prefs, keptVaultUris, keepFavorites = hadNoSession, isVaultUri)
         if (!hadNoSession) AccountChoiceStash.setAsideIn(prefs, userId)
         val stays = if (hadNoSession) AccountChoiceStash.keys else emptySet()
-        val accountTied = setOf<androidx.datastore.preferences.core.Preferences.Key<*>>(
-            SettingsKeys.LAST_SYNC_MS,
-            SettingsKeys.SYNC_FOLDER_NAMES,
-            SettingsKeys.BACKUP_EVERYTHING,
-            SettingsKeys.EXCLUDED_FOLDER_NAMES,
-            SettingsKeys.MANUAL_LOCAL_FOLDER_NAMES,
-            SettingsKeys.ALBUM_BUCKET_MAP,
-            SettingsKeys.PENDING_DELETE_URIS,
-            SettingsKeys.FREE_UP_UNCHECKED,
-            // The short Drive copies waiting for the trash and the deletes held back for them. The link ids
-            // recorded as short or unverifiable stay: they keep those copies out of every pairing and
-            // free-up check if the same account signs in again.
-            SettingsKeys.SHORT_CLOUD_COPY_REPLACEMENTS,
-            SettingsKeys.DELETE_AFTER_WHOLE_BACKUP_URIS,
-            SettingsKeys.CHANGED_COPY_REPLACES,
-            SettingsKeys.CHANGED_COPY_BASELINE_MS,
-            SettingsKeys.OFFLINE_PIN_IDS,
-            SettingsKeys.REPLACE_FOLLOWED,
-            SettingsKeys.REPLACE_MARKS,
-            SettingsKeys.RECENT_UPLOAD_IDS,
-            // Hide-photos-in-albums is a per-user view preference. Without
-            // adding it here, a shared device that signs out → signs back in
-            // as a different account inherits the previous user's choice.
-            SettingsKeys.HIDE_PHOTOS_IN_ALBUMS,
-            SettingsKeys.SHOW_SCROLL_DATE,
-            SettingsKeys.REVERSE_TIMELINE_ORDER,
-            SettingsKeys.MOSAIC_GRID,
-            SettingsKeys.SEAMLESS_GRID,
-            // Albums-tab filter preference + its remembered last value.
-            SettingsKeys.ALBUMS_DEFAULT_FILTER,
-            SettingsKeys.ALBUMS_REMEMBER_LAST_FILTER,
-            SettingsKeys.ALBUMS_LAST_FILTER,
-            // A hand-dragged album order and the folders opted into album mirroring
-            // both name the previous account's albums, which the next user has no
-            // access to and would never see the effect of.
-            SettingsKeys.ALBUMS_CUSTOM_ORDER,
-            SettingsKeys.ALBUM_OPT_IN_FOLDER_NAMES,
-            SettingsKeys.ALBUM_OPT_OUT_FOLDER_NAMES,
-            SettingsKeys.ALBUM_ALL_BY_DEFAULT,
-            // Timeline folder and album filters are likewise per-user view preferences.
-            SettingsKeys.TIMELINE_EXCLUDED_FOLDER_NAMES,
-            SettingsKeys.TIMELINE_EXCLUDED_ALBUM_IDS,
-            // Hidden albums are a per-user, client-side view preference; a second
-            // account on a shared device must not inherit the previous user's set.
-            SettingsKeys.HIDDEN_ALBUM_IDS,
-            // Individually-hidden cloud photos are the same per-user client-side state.
-            SettingsKeys.HIDDEN_CLOUD_PHOTO_IDS,
-            // The times of those hides and unhides, the queue of other devices' hides, and the
-            // shared backup's switch and record, all of them about the account signing out.
-            SettingsKeys.HIDDEN_PHOTO_HIDE_TIMES,
-            SettingsKeys.HIDDEN_PHOTO_SHOW_TIMES,
-            SettingsKeys.HIDDEN_ALBUM_HIDE_TIMES,
-            SettingsKeys.HIDDEN_ALBUM_SHOW_TIMES,
-            SettingsKeys.HIDDEN_REMOTE_HIDE_QUEUE,
-            SettingsKeys.SHARED_BACKUP_ENABLED,
-            SettingsKeys.SHARED_BACKUP_OWN_COPY_TAKEN,
-            SettingsKeys.SHARED_BACKUP_DEVICE_NAMES,
-            SettingsKeys.SHARED_BACKUP_FACES_WIPED_AT,
-            SettingsKeys.SHARED_BACKUP_FACES_TRASH_PENDING,
-            SettingsKeys.SHARED_BACKUP_LAST_AT,
-            SettingsKeys.SHARED_BACKUP_LAST_FAILED,
-            SettingsKeys.SHARED_BACKUP_FAILED_ROUNDS,
-            SettingsKeys.SHARED_BACKUP_SAVED,
-            SettingsKeys.SHARED_BACKUP_SEEN,
-            SettingsKeys.SHARED_BACKUP_CHANGED_AT,
-            SettingsKeys.SHARED_BACKUP_FACES_CHANGED_AT,
-            SettingsKeys.SHARED_BACKUP_SEARCH_CHANGED_AT,
-            SettingsKeys.SHARED_BACKUP_FACES_SAVED_AT,
-            SettingsKeys.SHARED_BACKUP_SEARCH_SAVED_AT,
-            SettingsKeys.SHARED_BACKUP_FACES_USER_CHANGED_AT,
-            // The settings' change times go in the same edit as the values the wipe removes, so a
-            // removal here is never stamped as a reset another device would take over.
-            SettingsKeys.SETTINGS_SYNC_TIMES,
-            // Queued "shareId|linkId" cleanups name Drive nodes of the account being
-            // signed out. The next user's upload pass drains this set and would retry
-            // each delete against a share their session cannot reach.
-            SettingsKeys.PENDING_ORPHAN_DELETES,
-        )
-        accountTied.forEach { if (it !in stays) prefs.remove(it) }
+        accountTiedKeys.forEach { if (it !in stays) prefs.remove(it) }
         // Per-user dynamic keys (one per volume): the events anchor + the photo
         // listing resume cursor/complete flag. A stale events anchor surviving
         // sign-out is what returned a 404 on the next login until the cache was
