@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+
+
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -47,6 +49,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import eu.akoos.photos.data.usecase.ClusterFacesUseCase
+import eu.akoos.photos.data.usecase.IncrementalBatch
 
 /**
  * How a library too big for the whole-library rebuild gets its people: the batched placement opens the

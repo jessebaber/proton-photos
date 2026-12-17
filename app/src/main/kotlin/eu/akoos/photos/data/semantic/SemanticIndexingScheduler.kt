@@ -56,7 +56,7 @@ import eu.akoos.photos.data.repository.drive.ThumbnailDecryptScheduler
 import eu.akoos.photos.domain.entity.CloudPhoto
 import eu.akoos.photos.domain.entity.GalleryItem
 import eu.akoos.photos.domain.usecase.GetGalleryItemsUseCase
-import eu.akoos.photos.presentation.search.SearchFilter
+import eu.akoos.photos.domain.usecase.foldedPhotoText
 import eu.akoos.photos.service.SemanticIndexingService
 import eu.akoos.photos.util.BackgroundJob
 import eu.akoos.photos.util.BackgroundWorkDiagnostics
@@ -964,7 +964,7 @@ class SemanticIndexingScheduler @Inject constructor(
             blocks == null -> TextResult.Deferred
             else -> {
                 reader.finished.incrementAndGet()
-                TextResult.Found(SearchFilter.foldedPhotoText(blocks.map { it.text }))
+                TextResult.Found(foldedPhotoText(blocks.map { it.text }))
             }
         }
     }
