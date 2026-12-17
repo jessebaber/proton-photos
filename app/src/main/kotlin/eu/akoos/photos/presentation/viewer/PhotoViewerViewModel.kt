@@ -78,7 +78,7 @@ import eu.akoos.photos.presentation.gallery.isItemFavorite
 import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.LocalMediaRepository
 import eu.akoos.photos.domain.usecase.LinkSides
-import eu.akoos.photos.domain.usecase.syncedRowsShownAsOne
+import eu.akoos.photos.data.usecase.syncedRowsShownAsOne
 import eu.akoos.photos.domain.usecase.CategorizeItem
 import eu.akoos.photos.domain.usecase.DeletePhotoUseCase
 import eu.akoos.photos.data.db.dao.LabelUsage

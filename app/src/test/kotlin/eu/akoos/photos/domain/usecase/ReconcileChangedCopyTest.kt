@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.ReconcileSyncStateUseCaseImpl
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -112,7 +114,7 @@ class ReconcileChangedCopyTest {
         every { prefs[SettingsKeys.COMPRESS_VIDEO_ON_UPLOAD] } returns false
         every { prefs.asMap() } returns emptyMap()
 
-        useCase = ReconcileSyncStateUseCase(
+        useCase = ReconcileSyncStateUseCaseImpl(
             localRepo, cloudRepo, syncStateRepo, listingDao, context, appScope,
             InMemoryShortCloudCopyStore(), FakeClaimedSizes(), changedCopies = store, ownWrites = journal,
         )
@@ -246,7 +248,7 @@ class ReconcileChangedCopyTest {
         coVerify(exactly = 2) { localRepo.sha1("uri://1") }
     }
 
-    private fun restartedUseCase(checks: eu.akoos.photos.data.upload.UnchangedCheckStore) = ReconcileSyncStateUseCase(
+    private fun restartedUseCase(checks: eu.akoos.photos.data.upload.UnchangedCheckStore) = ReconcileSyncStateUseCaseImpl(
         localRepo, cloudRepo, syncStateRepo, listingDao, context, appScope,
         InMemoryShortCloudCopyStore(), FakeClaimedSizes(), changedCopies = store, ownWrites = journal, unchangedChecks = checks,
     )

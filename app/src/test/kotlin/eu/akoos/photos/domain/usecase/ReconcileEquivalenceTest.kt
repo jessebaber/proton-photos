@@ -22,6 +22,8 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.ReconcileSyncStateUseCaseImpl
+
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
@@ -342,7 +344,7 @@ class ReconcileEquivalenceTest {
         val progress = if (pageRows != null) {
             // The fixture's UPLOADING row is a live claim of this process, so the start-of-process reset is already behind it.
             val claimsRecovered = StaleUploadClaims(mockk(relaxed = true)).also { it.recoverOnce() }
-            ReconcileSyncStateUseCase(
+            ReconcileSyncStateUseCaseImpl(
                 device, cloud, recording, db.photoListingDao(), context, passScope, staleClaims = claimsRecovered,
             )
                 .apply { readPageRows = pageRows }(userId).toList()

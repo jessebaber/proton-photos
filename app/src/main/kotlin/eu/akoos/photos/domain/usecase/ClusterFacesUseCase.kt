@@ -1499,57 +1499,9 @@ class ClusterFacesUseCase @Inject constructor(
     }
 }
 
-/** Faces and people below which matching them in one piece is cheaper than splitting it across workers. */
-private const val PARALLEL_MIN_FACES = 200
-private const val PARALLEL_MIN_CENTROIDS = 200
-
 /** Workers a batch's matching is spread over: enough to cut the wait several times over, few enough to leave
  *  cores for the rest of the app while a long grouping runs behind it. */
 private const val ASSIGN_WORKERS = 3
-
-/**
- * [assignIncremental] over [samples], split into slices matched concurrently: each face's best centroid is
- * independent of every other face's, so the slices give exactly the assignment one call would, in the same
- * order. A batch against thousands of people is the cost of a big library's grouping (every face is compared
- * with every centroid), so this is where the run time is cut.
- * A slice cannot see an earlier slice's faces, so a face put where an earlier face of its photo went is matched again.
- */
-internal suspend fun assignIncrementalParallel(
-    samples: List<FaceSample>,
-    centroids: List<FloatArray>,
-    holdersByPhoto: Map<String, Set<Int>> = emptyMap(),
-    blockedPerFace: List<Set<Int>> = emptyList(),
-): IntArray {
-    if (samples.size < PARALLEL_MIN_FACES || centroids.size < PARALLEL_MIN_CENTROIDS) {
-        return assignIncremental(samples, centroids, holdersByPhoto = holdersByPhoto, blockedPerFace = blockedPerFace)
-    }
-    val slices = samples.indices.chunked((samples.size + ASSIGN_WORKERS - 1) / ASSIGN_WORKERS)
-    val parts = coroutineScope {
-        slices.map { slice ->
-            async(Dispatchers.Default) {
-                assignIncremental(
-                    slice.map { samples[it] }, centroids,
-                    holdersByPhoto = holdersByPhoto,
-                    blockedPerFace = slice.map { blockedPerFace.getOrNull(it).orEmpty() },
-                )
-            }
-        }.awaitAll()
-    }
-    val out = IntArray(samples.size)
-    var at = 0
-    for (part in parts) {
-        part.copyInto(out, at)
-        at += part.size
-    }
-    val placedEarlier = HashMap<String, HashSet<Int>>()
-    for (f in out.indices) {
-        val key = samples[f].photoKey ?: continue
-        val taken = placedEarlier.getOrPut(key) { HashSet() }
-        if (out[f] in taken) out[f] = bestAllowedCentroid(samples[f], centroids, holdersByPhoto[key], taken)
-        if (out[f] >= 0 && blockedPerFace.getOrNull(f)?.contains(out[f]) != true) taken.add(out[f])
-    }
-    return out
-}
 
 /** A candidate merge of two groups, valid only while neither has changed since it was found (its versions). */
 private class MergePair(val a: Int, val b: Int, val similarity: Float, val versionA: Int, val versionB: Int)

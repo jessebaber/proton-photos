@@ -79,7 +79,7 @@ import eu.akoos.photos.domain.repository.DrivePhotoRepository
 import eu.akoos.photos.domain.repository.LocalMediaRepository
 import eu.akoos.photos.domain.usecase.GetGalleryItemsUseCase
 import eu.akoos.photos.domain.usecase.LinkSides
-import eu.akoos.photos.domain.usecase.syncedRowsShownAsOne
+import eu.akoos.photos.data.usecase.syncedRowsShownAsOne
 import eu.akoos.photos.presentation.albums.DeviceFolder
 import eu.akoos.photos.presentation.albums.DeviceFolderCards
 import eu.akoos.photos.util.friendlyNetworkError

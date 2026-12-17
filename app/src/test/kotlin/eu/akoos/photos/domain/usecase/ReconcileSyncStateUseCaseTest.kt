@@ -22,6 +22,11 @@
 
 package eu.akoos.photos.domain.usecase
 
+import eu.akoos.photos.data.usecase.GetGalleryItemsUseCaseImpl
+import eu.akoos.photos.data.usecase.uploadRewritesBytes
+
+import eu.akoos.photos.data.usecase.ReconcileSyncStateUseCaseImpl
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -130,7 +135,7 @@ class ReconcileSyncStateUseCaseTest {
         // cloud-linkId matchers still run, which is what these tests exercise.
         every { mockPrefs.asMap() } returns emptyMap()
 
-        useCase = ReconcileSyncStateUseCase(localRepo, cloudRepo, syncStateRepo, listingDao, context, appScope, shortCopies)
+        useCase = ReconcileSyncStateUseCaseImpl(localRepo, cloudRepo, syncStateRepo, listingDao, context, appScope, shortCopies)
     }
 
     @After
@@ -557,7 +562,7 @@ class ReconcileSyncStateUseCaseTest {
     fun `a listing read that fails once is read again and the pass completes`() = runTest {
         // Virtual time, so the pause before the second read costs nothing.
         val passScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val retrying = ReconcileSyncStateUseCase(localRepo, cloudRepo, syncStateRepo, listingDao, context, passScope, shortCopies)
+        val retrying = ReconcileSyncStateUseCaseImpl(localRepo, cloudRepo, syncStateRepo, listingDao, context, passScope, shortCopies)
         val local = localItem("uri://1", name = "vacation.jpg", size = 2048L)
         coEvery { localRepo.freshScan() } returns completeScan(listOf(local))
         coEvery { listingDao.getOwnStreamPairingRows(userId.id) } throws
@@ -579,7 +584,7 @@ class ReconcileSyncStateUseCaseTest {
     @Test
     fun `a listing read that keeps failing fails the pass after the last retry and writes nothing`() = runTest {
         val passScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val failing = ReconcileSyncStateUseCase(localRepo, cloudRepo, syncStateRepo, listingDao, context, passScope, shortCopies)
+        val failing = ReconcileSyncStateUseCaseImpl(localRepo, cloudRepo, syncStateRepo, listingDao, context, passScope, shortCopies)
         coEvery { localRepo.freshScan() } returns completeScan(listOf(localItem("uri://1")))
         coEvery { listingDao.getOwnStreamPairingRows(userId.id) } throws IllegalStateException("store gone")
         every { syncStateRepo.observeAll(userId) } returns flowOf(emptyList())
@@ -1325,10 +1330,10 @@ class ReconcileSyncStateUseCaseTest {
     /** The original's row once its device file was removed: the photo is on Drive only. */
     private val originalRow = syncState("uri://orig", cloudId = "link-orig", status = SyncStatus.CLOUD_ONLY, localHash = "sha-orig")
 
-    private fun merger(): GetGalleryItemsUseCase {
+    private fun merger(): GetGalleryItemsUseCaseImpl {
         val hashes = mockk<DrivePhotoRepository>()
         every { hashes.cloudContentHash(any()) } answers { "hmac-${firstArg<String>()}" }
-        return GetGalleryItemsUseCase(mockk(), hashes, mockk(), CoroutineScope(Dispatchers.Unconfined))
+        return GetGalleryItemsUseCaseImpl(mockk(), hashes, mockk(), CoroutineScope(Dispatchers.Unconfined))
     }
 
     @Test
