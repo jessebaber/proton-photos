@@ -36,7 +36,7 @@ import me.proton.core.domain.entity.UserId
  * for a device file that no longer holds what its backup read. [sha1] is the file's hash as it is now.
  * The Drive copy stays as it is.
  */
-internal suspend fun SyncStateRepository.requeueChangedDeviceCopy(
+suspend fun SyncStateRepository.requeueChangedDeviceCopy(
     userId: UserId,
     row: SyncState,
     sha1: String,
@@ -60,7 +60,7 @@ internal suspend fun SyncStateRepository.requeueChangedDeviceCopy(
 }
 
 /** Whether [row]'s Drive copy may be replaced by its changed device file: its own proven, whole link. */
-internal fun replaceableChangedCopy(row: SyncState, shortLinkIds: Set<String>): Boolean =
+fun replaceableChangedCopy(row: SyncState, shortLinkIds: Set<String>): Boolean =
     row.status == SyncStatus.SYNCED &&
         row.backedUpAtMs != null &&
         row.linkBasis == LinkBasis.PROVEN &&
@@ -68,7 +68,7 @@ internal fun replaceableChangedCopy(row: SyncState, shortLinkIds: Set<String>): 
         row.cloudFileId !in shortLinkIds
 
 /** [requeueChangedDeviceCopy] that first records in [replaces] that the upload takes [row]'s Drive copy's place. */
-internal suspend fun SyncStateRepository.requeueChangedDeviceCopy(
+suspend fun SyncStateRepository.requeueChangedDeviceCopy(
     userId: UserId,
     row: SyncState,
     sha1: String,

@@ -24,6 +24,7 @@ package eu.akoos.photos.domain.usecase
 import eu.akoos.photos.domain.entity.QueueSource
 import eu.akoos.photos.domain.entity.SyncState
 import eu.akoos.photos.domain.entity.SyncStatus
+import eu.akoos.photos.domain.repository.ShortCloudCopyStore
 import eu.akoos.photos.domain.repository.SyncStateRepository
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -134,7 +135,7 @@ class ShortCloudCopyTest {
     @Test
     fun `a short copy is recorded with its replacement and its row queued again`() = runTest {
         val repo = mockk<SyncStateRepository>(relaxed = true)
-        val store = InMemoryShortCloudCopyStore()
+        val store = RecordingShortCloudCopyStore()
         val r = row()
 
         store.recordShortAndRequeue(repo, UserId("u1"), r)
@@ -142,5 +143,26 @@ class ShortCloudCopyTest {
         assertEquals(setOf("L1"), store.ids)
         assertEquals("L1", store.replacements[r.localUri])
         coVerify { repo.markQueued(r.localUri, QueueSource.MANUAL, any()) }
+    }
+
+    /** Minimal [ShortCloudCopyStore] that records adds for this test. */
+    private class RecordingShortCloudCopyStore : ShortCloudCopyStore {
+        val ids = LinkedHashSet<String>()
+        val replacements = LinkedHashMap<String, String>()
+
+        override suspend fun all(): Set<String> = ids.toSet()
+        override suspend fun add(linkIds: Collection<String>) { ids += linkIds }
+        override suspend fun unverifiable(): Set<String> = emptySet()
+        override suspend fun addUnverifiable(linkIds: Collection<String>) = Unit
+        override suspend fun replacedBy(deviceUri: String): String? = replacements[deviceUri]
+        override suspend fun addReplacement(deviceUri: String, linkId: String) { replacements[deviceUri] = linkId }
+        override suspend fun replacements(): Map<String, String> = replacements.toMap()
+        override suspend fun removeReplacement(deviceUri: String) { replacements.remove(deviceUri) }
+        override suspend fun deleteAfterWholeBackup(deviceUri: String): Boolean = false
+        override suspend fun addDeleteAfterWholeBackup(deviceUris: Collection<String>) = Unit
+        override suspend fun removeDeleteAfterWholeBackup(deviceUri: String) = Unit
+        override suspend fun editorCopiesCheckStartedMs(userId: String, nowMs: Long): Long = nowMs
+        override suspend fun editorCopiesChecked(userId: String): Boolean = true
+        override suspend fun markEditorCopiesChecked(userId: String) = Unit
     }
 }
